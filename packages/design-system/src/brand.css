@@ -1,0 +1,67 @@
+@theme {
+  --color-brand-red: #DC2626;
+  --color-brand-deep-red: #991B1B;
+  --color-brand-deep-red-hover: #7F1D1D;
+  --color-brand-black: #101010;
+  --color-brand-surface: #181818;
+  --color-brand-elevated: #222222;
+  --color-brand-white: #FFFFFF;
+  --color-brand-light-bg: #F7F7F8;
+  --color-brand-border: #E5E5E5;
+  --color-brand-muted: #737373;
+  --color-brand-muted-aaa: #525252;
+  --color-brand-success: #16A34A;
+  --color-brand-warning: #F59E0B;
+  --color-brand-info: #2563EB;
+  --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Manrope", "Inter", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --font-inter: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-manrope: "Manrope", "Inter", system-ui, -apple-system, sans-serif;
+  --aod-red: #DC2626;
+  --aod-deep-red: #991B1B;
+  --aod-black: #101010;
+  --aod-dark-surface: #181818;
+  --aod-elevated-dark: #222222;
+  --aod-white: #FFFFFF;
+  --aod-light-bg: #F7F7F8;
+  --aod-border: #E5E5E5;
+  --aod-muted: #737373;
+  --aod-muted-aaa: #525252;
+  --aod-success: #16A34A;
+  --aod-warning: #F59E0B;
+  --aod-info: #2563EB;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    color: var(--aod-black);
+    background-color: var(--aod-light-bg);
+  }
+
+  body {
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--aod-red);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

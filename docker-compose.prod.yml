@@ -1,0 +1,164 @@
+services:
+  caddy:
+    image: caddy:2.9-alpine
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-ops@example.com}
+    volumes:
+      - ./infrastructure/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - business
+      - admin
+      - api
+    networks:
+      - public_net
+      - internal_net
+
+  postgres:
+    image: postgis/postgis:16-3.4-alpine
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init-postgis.sql:/docker-entrypoint-initdb.d/01-init-postgis.sql:ro
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal_net
+
+  redis:
+    image: redis:7.4-alpine
+    restart: always
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf", "--requirepass", "${REDIS_PASSWORD}"]
+    volumes:
+      - redisdata_prod:/data
+      - ./infrastructure/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal_net
+
+  api:
+    image: ${REGISTRY_PREFIX:-ghcr.io/example}/agent-on-deal-api:${IMAGE_TAG:-latest}
+    restart: always
+    env_file: .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/api/v1/health || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal_net
+
+  worker:
+    image: ${REGISTRY_PREFIX:-ghcr.io/example}/agent-on-deal-worker:${IMAGE_TAG:-latest}
+    restart: always
+    env_file: .env.production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - internal_net
+
+  web:
+    image: ${REGISTRY_PREFIX:-ghcr.io/example}/agent-on-deal-web:${IMAGE_TAG:-latest}
+    restart: always
+    env_file: .env.production
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - internal_net
+
+  business:
+    image: ${REGISTRY_PREFIX:-ghcr.io/example}/agent-on-deal-business:${IMAGE_TAG:-latest}
+    restart: always
+    env_file: .env.production
+    environment:
+      PORT: 3001
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - internal_net
+
+  admin:
+    image: ${REGISTRY_PREFIX:-ghcr.io/example}/agent-on-deal-admin:${IMAGE_TAG:-latest}
+    restart: always
+    env_file: .env.production
+    environment:
+      PORT: 3002
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    networks:
+      - internal_net
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:1
+    restart: always
+    volumes:
+      - uptime_data:/app/data
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+    networks:
+      - internal_net
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pgdata_prod:
+  redisdata_prod:
+  uptime_data:
+
+networks:
+  public_net:
+    driver: bridge
+  internal_net:
+    driver: bridge
+    internal: true

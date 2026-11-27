@@ -1,0 +1,68 @@
+{
+  "version": 2,
+  "skills": {
+    "accessibility-testing": {
+      "source": "petrkindlmann/qa-skills",
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "sourceType": "github",
+      "skillPath": "skills/accessibility-testing/SKILL.md",
+      "computedHash": "53bd5693b2f7b6e573f6d2588ebe9f6b2a561a039dfae0fc02a3687a57ff4cc5"
+    },
+    "api-testing": {
+      "source": "petrkindlmann/qa-skills",
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "sourceType": "github",
+      "skillPath": "skills/api-testing/SKILL.md",
+      "computedHash": "346aa121b33b19baf2503bd87f898f721065dccda32cf1d26eb07e7ad49198ef"
+    },
+    "database-testing": {
+      "source": "petrkindlmann/qa-skills",
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "sourceType": "github",
+      "skillPath": "skills/database-testing/SKILL.md",
+      "computedHash": "7a60dd312a35f4ea0ba1e760beb772b9594d78ae940ea675b995b30e72890e22"
+    },
+    "performance-testing": {
+      "source": "petrkindlmann/qa-skills",
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "sourceType": "github",
+      "skillPath": "skills/performance-testing/SKILL.md",
+      "computedHash": "ced5ac70072731c11f1929c568cb7831db39d2bbb54118950f5a696aad1f2da9"
+    },
+    "playwright-automation": {
+      "source": "petrkindlmann/qa-skills",
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "sourceType": "github",
+      "skillPath": "skills/playwright-automation/SKILL.md",
+      "computedHash": "cb42d6a67228a5e8bbd7f0679b61014b4d1bf8e987e8fd153f4aa1767a510994"
+    },
+    "security-audit": {
+      "source": "cloudflare/security-audit-skill",
+      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+      "sourceType": "github",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "computedHash": "8513eb3b2c39b8d05ef4f47b32ef4d18280b93a5efb91d8df6272f7435034af5"
+    },
+    "security-testing": {
+      "source": "petrkindlmann/qa-skills",
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "sourceType": "github",
+      "skillPath": "skills/security-testing/SKILL.md",
+      "computedHash": "64a9f80dfafbbd33dd8f7d2095f03d7a5b7305fecad606d9c5f7df10fbeba595"
+    },
+    "test-strategy": {
+      "source": "petrkindlmann/qa-skills",
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "sourceType": "github",
+      "skillPath": "skills/test-strategy/SKILL.md",
+      "computedHash": "02136ba73e4c2af061792a2e5a135711aede9be3a15f2b777049f6e6af8d51f3"
+    },
+    "visual-testing": {
+      "source": "petrkindlmann/qa-skills",
+      "commit": "5087a3461d49da76b1e794d9b0bfbd23f38dc75b",
+      "sourceType": "github",
+      "skillPath": "skills/visual-testing/SKILL.md",
+      "computedHash": "2b4f2f84e3b68b32f48a6ce993b7f88351cc0d3a1ab7ef40c1f0e73f431a01d7"
+    }
+  }
+}

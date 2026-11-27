@@ -1,0 +1,15 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+onlyBuiltDependencies:
+  - "@prisma/client"
+  - "@prisma/engines"
+  - "esbuild"
+  - "prisma"
+
+packageExtensions:
+  "@hookform/resolvers":
+    peerDependencies:
+      zod: "^3.24.2"
+

@@ -1,0 +1,55 @@
+{
+  "name": "agent-on-deal-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AGENT ON DEAL — Full-Stack Real Estate Marketplace & Business Management Ecosystem",
+  "packageManager": "pnpm@10.15.0",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "esbuild",
+      "prisma"
+    ]
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter \"@aod/api\" --filter \"@aod/worker\" --filter \"@aod/web\" --filter \"@aod/business\" --filter \"@aod/admin\" dev",
+    "dev:web": "pnpm --filter @aod/web dev",
+    "dev:business": "pnpm --filter @aod/business dev",
+    "dev:admin": "pnpm --filter @aod/admin dev",
+    "dev:api": "pnpm --filter @aod/api dev",
+    "dev:worker": "pnpm --filter @aod/worker dev",
+    "build:packages": "pnpm --filter @aod/types --filter @aod/validation --filter @aod/design-system --filter @aod/api-client --filter @aod/ui build",
+    "build": "pnpm run build:packages && pnpm --filter @aod/api --filter @aod/worker --filter @aod/web --filter @aod/business --filter @aod/admin --workspace-concurrency=1 build",
+    "typecheck": "pnpm run build:packages && pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm --filter @aod/validation --filter @aod/api --filter @aod/worker --filter @aod/web test",
+    "test:e2e": "playwright test --project=e2e",
+    "test:a11y": "playwright test --project=a11y",
+    "test:integration": "pnpm --filter @aod/api run test:integration",
+    "test:security": "pnpm --filter @aod/api run test:security",
+    "qa": "node scripts/qa-runner.mjs",
+    "qa:health": "node scripts/qa-runner.mjs --suite health",
+    "qa:static": "node scripts/qa-runner.mjs --suite static",
+    "qa:unit": "node scripts/qa-runner.mjs --suite unit",
+    "qa:integration": "node scripts/qa-runner.mjs --suite integration",
+    "qa:security": "node scripts/qa-runner.mjs --suite security",
+    "qa:e2e": "node scripts/qa-runner.mjs --suite e2e",
+    "qa:a11y": "node scripts/qa-runner.mjs --suite a11y",
+    "qa:perf": "node scripts/qa-runner.mjs --suite perf",
+    "prisma:generate": "pnpm --filter @aod/api prisma:generate",
+    "prisma:migrate": "pnpm --filter @aod/api prisma:migrate",
+    "prisma:deploy": "pnpm --filter @aod/api prisma:deploy",
+    "prisma:seed": "pnpm --filter @aod/api prisma:seed"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.50.0",
+    "lighthouse": "^13.6.0",
+    "typescript": "^5.7.3"
+  }
+}

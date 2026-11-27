@@ -1,0 +1,572 @@
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ListingStatus, MaintenanceStatus, OrganisationType, PropertyCategory, PropertyTypeCode } from '@prisma/client';
+import { PERMISSIONS, SystemRole } from '@aod/types';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import {
+  AuthenticatedRequestUser,
+  CurrentUser,
+  Public,
+  RequireOrgContext,
+  RequirePermissions,
+} from '../../common/decorators/auth.decorators';
+import { mapListingToSummary } from '../properties/properties.module';
+
+@Injectable()
+export class ProfessionalsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async listAgents(cityId?: string) {
+    return this.prisma.user.findMany({
+      where: {
+        status: 'ACTIVE',
+        deletedAt: null,
+        userRoles: {
+          some: {
+            role: { code: { in: [SystemRole.INDEPENDENT_AGENT, SystemRole.AGENCY_AGENT, SystemRole.AGENCY_OWNER] } },
+          },
+        },
+        ...(cityId ? { profile: { cityId } } : {}),
+      },
+      select: {
+        id: true,
+        fullName: true,
+        slug: true,
+        profile: { include: { city: true } },
+        organisationMemberships: {
+          where: { status: 'ACTIVE' },
+          include: { organisation: { select: { id: true, name: true, slug: true, verificationStatus: true } } },
+        },
+        _count: { select: { ownedListings: true } },
+      },
+      take: 40,
+    });
+  }
+
+  async getAgentProfile(slug: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { slug },
+      select: {
+        id: true,
+        fullName: true,
+        slug: true,
+        profile: { include: { city: true } },
+        organisationMemberships: { include: { organisation: true } },
+        reviewsReceived: { where: { status: 'PUBLISHED' }, orderBy: { createdAt: 'desc' } },
+      },
+    });
+    if (!user) throw new NotFoundException('Agent profile not found');
+
+    const activeListings = await this.prisma.propertyListing.findMany({
+      where: {
+        OR: [{ createdByUserId: user.id }, { assignedToUserId: user.id }],
+        listingStatus: ListingStatus.PUBLISHED,
+        deletedAt: null,
+      },
+      include: { property: { include: { city: true, locality: true, state: true } }, media: true },
+    });
+
+    return { agent: user, activeListings: activeListings.map(mapListingToSummary) };
+  }
+
+  async listAgencies(cityId?: string) {
+    return this.prisma.organisation.findMany({
+      where: {
+        type: OrganisationType.AGENCY,
+        deletedAt: null,
+        ...(cityId ? { cityId } : {}),
+      },
+      include: {
+        city: true,
+        _count: { select: { members: true, listings: true } },
+      },
+      orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
+    });
+  }
+
+  async getAgencyProfile(slug: string) {
+    const agency = await this.prisma.organisation.findUnique({
+      where: { slug },
+      include: {
+        city: true,
+        branches: true,
+        members: {
+          where: { status: 'ACTIVE' },
+          include: { user: { select: { id: true, fullName: true, slug: true, profile: true } } },
+        },
+        reviews: { where: { status: 'PUBLISHED' } },
+      },
+    });
+    if (!agency) throw new NotFoundException('Agency not found');
+    const listings = await this.prisma.propertyListing.findMany({
+      where: { organisationId: agency.id, listingStatus: ListingStatus.PUBLISHED, deletedAt: null },
+      include: { property: { include: { city: true, locality: true, state: true } }, media: true },
+    });
+    return { agency, listings: listings.map(mapListingToSummary) };
+  }
+
+  async listDevelopers() {
+    return this.prisma.developer.findMany({
+      include: {
+        organisation: { include: { city: true } },
+        _count: { select: { projects: true } },
+      },
+    });
+  }
+
+  async getDeveloperBySlug(slug: string) {
+    const org = await this.prisma.organisation.findUnique({
+      where: { slug },
+      include: {
+        city: true,
+        developerProfile: {
+          include: {
+            projects: {
+              where: { status: ListingStatus.PUBLISHED, deletedAt: null },
+              include: { city: true, locality: true, media: true },
+            },
+          },
+        },
+      },
+    });
+    if (!org || !org.developerProfile) throw new NotFoundException('Developer not found');
+    return org;
+  }
+
+  async getAgencyAnalytics(organisationId: string) {
+    const [listingsCount, leadsByStatus, membersCount, convertedStats] = await Promise.all([
+      this.prisma.propertyListing.count({ where: { organisationId, deletedAt: null } }),
+      this.prisma.lead.groupBy({
+        by: ['status'],
+        where: { organisationId },
+        _count: { _all: true },
+      }),
+      this.prisma.organisationMember.count({ where: { organisationId, status: 'ACTIVE' } }),
+      this.prisma.lead.aggregate({
+        where: { organisationId, status: 'CONVERTED' },
+        _sum: { dealValue: true, commissionRecorded: true },
+        _count: { _all: true },
+      }),
+    ]);
+
+    return {
+      listingsCount,
+      membersCount,
+      leadsByStatus,
+      convertedDeals: convertedStats._count._all,
+      totalDealValue: Number(convertedStats._sum.dealValue ?? 0),
+      totalCommissionRecorded: Number(convertedStats._sum.commissionRecorded ?? 0),
+    };
+  }
+
+  // Property Management Company Portal
+  async getPmDashboard(organisationId: string) {
+    const portfolio = await this.prisma.managedProperty.findMany({
+      where: { organisationId },
+      include: {
+        property: { include: { city: true, locality: true } },
+        rentalAgreements: {
+          include: { rentSchedules: true, payments: true },
+          orderBy: { startDate: 'desc' },
+        },
+        maintenanceRequests: {
+          include: { workOrders: { include: { vendor: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+        inspections: true,
+        ownerStatements: { orderBy: { generatedAt: 'desc' } },
+      },
+    });
+    const [vendors, availableProperties] = await Promise.all([
+      this.prisma.vendor.findMany({ where: { organisationId } }),
+      this.prisma.propertyListing.findMany({
+        where: { organisationId, deletedAt: null },
+        select: { id: true, propertyId: true, referenceCode: true, title: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 40,
+      }),
+    ]);
+    return { portfolio, vendors, availableProperties };
+  }
+
+  async createManagedProperty(
+    organisationId: string,
+    body: {
+      propertyId?: string;
+      ownerName: string;
+      ownerEmail: string;
+      managementFeePct?: number;
+      addressLine?: string;
+      postalCode?: string;
+      stateId?: string;
+      cityId?: string;
+      localityId?: string;
+      propertyType?: PropertyTypeCode;
+      category?: PropertyCategory;
+    },
+  ) {
+    if (body.propertyId) {
+      const existingListing = await this.prisma.propertyListing.findFirst({
+        where: { propertyId: body.propertyId, organisationId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!existingListing) {
+        throw new ForbiddenException('Property does not belong to active organisation inventory');
+      }
+      return this.prisma.managedProperty.create({
+        data: {
+          organisationId,
+          propertyId: body.propertyId,
+          ownerName: body.ownerName,
+          ownerEmail: body.ownerEmail,
+          ...(body.managementFeePct !== undefined ? { managementFeePct: body.managementFeePct } : {}),
+        },
+      });
+    }
+    if (!body.addressLine || !body.postalCode || !body.stateId || !body.cityId || !body.localityId) {
+      throw new NotFoundException('Provide either propertyId or full property address/city/locality fields');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const prop = await tx.property.create({
+        data: {
+          category: body.category || PropertyCategory.RESIDENTIAL,
+          propertyType: body.propertyType || PropertyTypeCode.APARTMENT,
+          stateId: body.stateId!,
+          cityId: body.cityId!,
+          localityId: body.localityId!,
+          addressLine: body.addressLine!,
+          postalCode: body.postalCode!,
+        },
+      });
+      return tx.managedProperty.create({
+        data: {
+          organisationId,
+          propertyId: prop.id,
+          ownerName: body.ownerName,
+          ownerEmail: body.ownerEmail,
+          ...(body.managementFeePct !== undefined ? { managementFeePct: body.managementFeePct } : {}),
+        },
+      });
+    });
+  }
+
+  async createRentalAgreement(
+    organisationId: string,
+    managedPropertyId: string,
+    body: {
+      tenantName: string;
+      tenantEmail: string;
+      tenantPhone: string;
+      startDate: string;
+      endDate: string;
+      monthlyRent: number;
+      securityDeposit: number;
+    },
+  ) {
+    const managed = await this.prisma.managedProperty.findUnique({ where: { id: managedPropertyId } });
+    if (!managed) throw new NotFoundException('Managed property not found');
+    if (managed.organisationId !== organisationId) {
+      throw new ForbiddenException('Managed property belongs to another organisation');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const agreement = await tx.rentalAgreement.create({
+        data: {
+          managedPropertyId,
+          tenantName: body.tenantName,
+          tenantEmail: body.tenantEmail,
+          tenantPhone: body.tenantPhone,
+          startDate: new Date(body.startDate),
+          endDate: new Date(body.endDate),
+          monthlyRent: body.monthlyRent,
+          securityDeposit: body.securityDeposit,
+        },
+      });
+      await tx.managedProperty.update({
+        where: { id: managedPropertyId },
+        data: { occupancyState: 'OCCUPIED' },
+      });
+      await tx.rentSchedule.create({
+        data: {
+          rentalAgreementId: agreement.id,
+          dueDate: new Date(Date.now() + 30 * 86400000),
+          amountDue: body.monthlyRent,
+          status: 'DUE',
+        },
+      });
+      return agreement;
+    });
+  }
+
+  async recordRentPayment(
+    organisationId: string,
+    rentalAgreementId: string,
+    body: { paidAmount: number; paymentMethod: string; referenceNumber?: string; notes?: string },
+  ) {
+    const agreement = await this.prisma.rentalAgreement.findUnique({
+      where: { id: rentalAgreementId },
+      include: { managedProperty: true },
+    });
+    if (!agreement) throw new NotFoundException('Rental agreement not found');
+    if (agreement.managedProperty.organisationId !== organisationId) {
+      throw new ForbiddenException('Rental agreement belongs to another organisation');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const payment = await tx.rentPaymentRecord.create({
+        data: { rentalAgreementId, ...body },
+      });
+      const dueSchedule = await tx.rentSchedule.findFirst({
+        where: { rentalAgreementId, status: 'DUE' },
+        orderBy: { dueDate: 'asc' },
+      });
+      if (dueSchedule) {
+        await tx.rentSchedule.update({
+          where: { id: dueSchedule.id },
+          data: { status: 'PAID' },
+        });
+      }
+      return payment;
+    });
+  }
+
+  async createMaintenanceRequest(
+    organisationId: string,
+    managedPropertyId: string,
+    body: { title: string; description: string; reportedByName: string },
+  ) {
+    const managed = await this.prisma.managedProperty.findUnique({ where: { id: managedPropertyId } });
+    if (!managed) throw new NotFoundException('Managed property not found');
+    if (managed.organisationId !== organisationId) {
+      throw new ForbiddenException('Managed property belongs to another organisation');
+    }
+    return this.prisma.maintenanceRequest.create({
+      data: { managedPropertyId, ...body },
+    });
+  }
+
+  async updateMaintenanceStatus(
+    organisationId: string,
+    requestId: string,
+    status: MaintenanceStatus,
+  ) {
+    const req = await this.prisma.maintenanceRequest.findUnique({
+      where: { id: requestId },
+      include: { managedProperty: true },
+    });
+    if (!req) throw new NotFoundException('Maintenance request not found');
+    if (req.managedProperty.organisationId !== organisationId) {
+      throw new ForbiddenException('Maintenance request belongs to another organisation');
+    }
+    return this.prisma.maintenanceRequest.update({ where: { id: requestId }, data: { status } });
+  }
+
+  // Home Services
+  async listHomeServices() {
+    return this.prisma.serviceCategory.findMany({
+      include: {
+        providers: {
+          where: { isApproved: true },
+          include: { city: true },
+        },
+      },
+    });
+  }
+
+  async submitServiceEnquiry(
+    serviceProviderId: string,
+    body: { contactName: string; contactPhone: string; notes: string },
+    userId?: string,
+  ) {
+    return this.prisma.serviceEnquiry.create({
+      data: { serviceProviderId, userId, ...body },
+    });
+  }
+}
+
+@ApiTags('Professionals & Property Management')
+@Controller()
+export class ProfessionalsController {
+  constructor(private readonly professionals: ProfessionalsService) {}
+
+  @Public()
+  @Get('agents')
+  listAgents(@Query('cityId') cityId?: string) {
+    return this.professionals.listAgents(cityId);
+  }
+
+  @Public()
+  @Get('agents/:slug')
+  getAgent(@Param('slug') slug: string) {
+    return this.professionals.getAgentProfile(slug);
+  }
+
+  @Public()
+  @Get('agencies')
+  listAgencies(@Query('cityId') cityId?: string) {
+    return this.professionals.listAgencies(cityId);
+  }
+
+  @ApiBearerAuth()
+  @RequireOrgContext()
+  @RequirePermissions(PERMISSIONS.ORG_VIEW_ANALYTICS)
+  @Get('agencies/current/analytics')
+  getAgencyAnalytics(@CurrentUser() user: AuthenticatedRequestUser) {
+    return this.professionals.getAgencyAnalytics(user.activeOrganisation!.organisationId);
+  }
+
+  @Public()
+  @Get('agencies/:slug')
+  getAgency(@Param('slug') slug: string) {
+    return this.professionals.getAgencyProfile(slug);
+  }
+
+  @Public()
+  @Get('developers')
+  listDevelopers() {
+    return this.professionals.listDevelopers();
+  }
+
+  @Public()
+  @Get('developers/:slug')
+  getDeveloper(@Param('slug') slug: string) {
+    return this.professionals.getDeveloperBySlug(slug);
+  }
+
+  @ApiBearerAuth()
+  @RequireOrgContext()
+  @RequirePermissions(PERMISSIONS.PM_PORTFOLIO_MANAGE)
+  @Get('property-management/dashboard')
+  getPmDashboard(@CurrentUser() user: AuthenticatedRequestUser) {
+    return this.professionals.getPmDashboard(user.activeOrganisation!.organisationId);
+  }
+
+  @ApiBearerAuth()
+  @RequireOrgContext()
+  @RequirePermissions(PERMISSIONS.PM_PORTFOLIO_MANAGE)
+  @Post('property-management/portfolio')
+  addManagedProperty(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Body()
+    body: {
+      propertyId?: string;
+      ownerName: string;
+      ownerEmail: string;
+      managementFeePct?: number;
+      addressLine?: string;
+      postalCode?: string;
+      stateId?: string;
+      cityId?: string;
+      localityId?: string;
+      propertyType?: PropertyTypeCode;
+      category?: PropertyCategory;
+    },
+  ) {
+    return this.professionals.createManagedProperty(user.activeOrganisation!.organisationId, body);
+  }
+
+  @ApiBearerAuth()
+  @RequireOrgContext()
+  @RequirePermissions(PERMISSIONS.PM_RENT_MANAGE)
+  @Post('property-management/:managedPropertyId/agreements')
+  createAgreement(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('managedPropertyId') managedPropertyId: string,
+    @Body()
+    body: {
+      tenantName: string;
+      tenantEmail: string;
+      tenantPhone: string;
+      startDate: string;
+      endDate: string;
+      monthlyRent: number;
+      securityDeposit: number;
+    },
+  ) {
+    return this.professionals.createRentalAgreement(
+      user.activeOrganisation!.organisationId,
+      managedPropertyId,
+      body,
+    );
+  }
+
+  @ApiBearerAuth()
+  @RequireOrgContext()
+  @RequirePermissions(PERMISSIONS.PM_RENT_MANAGE)
+  @Post('property-management/agreements/:agreementId/payments')
+  recordRentPayment(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('agreementId') agreementId: string,
+    @Body() body: { paidAmount: number; paymentMethod: string; referenceNumber?: string; notes?: string },
+  ) {
+    return this.professionals.recordRentPayment(
+      user.activeOrganisation!.organisationId,
+      agreementId,
+      body,
+    );
+  }
+
+  @ApiBearerAuth()
+  @RequireOrgContext()
+  @RequirePermissions(PERMISSIONS.PM_MAINTENANCE_MANAGE)
+  @Post('property-management/:managedPropertyId/maintenance')
+  createMaintenance(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('managedPropertyId') managedPropertyId: string,
+    @Body() body: { title: string; description: string; reportedByName: string },
+  ) {
+    return this.professionals.createMaintenanceRequest(
+      user.activeOrganisation!.organisationId,
+      managedPropertyId,
+      body,
+    );
+  }
+
+  @ApiBearerAuth()
+  @RequireOrgContext()
+  @RequirePermissions(PERMISSIONS.PM_MAINTENANCE_MANAGE)
+  @Patch('property-management/maintenance/:requestId')
+  updateMaintenance(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('requestId') requestId: string,
+    @Body() body: { status: MaintenanceStatus },
+  ) {
+    return this.professionals.updateMaintenanceStatus(
+      user.activeOrganisation!.organisationId,
+      requestId,
+      body.status,
+    );
+  }
+
+  @Public()
+  @Get('home-services')
+  listHomeServices() {
+    return this.professionals.listHomeServices();
+  }
+
+  @Public()
+  @Post('home-services/:providerId/enquiry')
+  enquireService(
+    @Param('providerId') providerId: string,
+    @Body() body: { contactName: string; contactPhone: string; notes: string },
+  ) {
+    return this.professionals.submitServiceEnquiry(providerId, body);
+  }
+}
+
+@Module({
+  controllers: [ProfessionalsController],
+  providers: [ProfessionalsService],
+  exports: [ProfessionalsService],
+})
+export class ProfessionalsModule {}

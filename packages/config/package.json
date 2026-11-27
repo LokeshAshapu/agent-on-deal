@@ -1,0 +1,28 @@
+{
+  "name": "@aod/config",
+  "version": "1.0.0",
+  "private": true,
+  "files": [
+    "tsconfig.nestjs.json",
+    "tsconfig.nextjs.json",
+    "tsconfig.pkg.json",
+    "load-env.js",
+    "load-env.d.ts",
+    "agent-matching.js",
+    "agent-matching.d.ts",
+    "run-with-env.js"
+  ],
+  "exports": {
+    "./tsconfig.nestjs.json": "./tsconfig.nestjs.json",
+    "./tsconfig.nextjs.json": "./tsconfig.nextjs.json",
+    "./tsconfig.pkg.json": "./tsconfig.pkg.json",
+    "./load-env": {
+      "types": "./load-env.d.ts",
+      "default": "./load-env.js"
+    },
+    "./agent-matching": {
+      "types": "./agent-matching.d.ts",
+      "default": "./agent-matching.js"
+    }
+  }
+}

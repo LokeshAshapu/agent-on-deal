@@ -1,0 +1,49 @@
+{
+  email {$ADMIN_EMAIL:ops@example.com}
+}
+
+www.{$APP_DOMAIN:example.com}, {$APP_DOMAIN:example.com} {
+  encode zstd gzip
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "SAMEORIGIN"
+    Referrer-Policy "strict-origin-when-cross-origin"
+  }
+  reverse_proxy web:3000
+}
+
+business.{$APP_DOMAIN:example.com} {
+  encode zstd gzip
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+  }
+  reverse_proxy business:3001
+}
+
+admin.{$APP_DOMAIN:example.com} {
+  encode zstd gzip
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "no-referrer"
+  }
+  reverse_proxy admin:3002
+}
+
+api.{$APP_DOMAIN:example.com} {
+  encode zstd gzip
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+    X-Content-Type-Options "nosniff"
+  }
+  reverse_proxy api:4000
+}
+
+status.{$APP_DOMAIN:example.com} {
+  reverse_proxy uptime-kuma:3001
+}

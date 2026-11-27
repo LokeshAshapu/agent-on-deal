@@ -1,0 +1,9 @@
+{
+  "extends": "@aod/config/tsconfig.pkg.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src/**/*"],
+  "exclude": ["src/**/*.spec.ts", "src/**/*.test.ts"]
+}
