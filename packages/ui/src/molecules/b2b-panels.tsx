@@ -20,12 +20,24 @@ function badgeToneForStatus(status: string): 'success' | 'warning' | 'red' | 'ne
   return 'neutral';
 }
 
+function cardSurfaceForStatus(status: string): string {
+  const tone = badgeToneForStatus(status);
+  if (tone === 'success') return 'border-[#BBF7D0] bg-[#F0FDF4]';
+  if (tone === 'warning') return 'border-[#FDE68A] bg-[#FFFBEB]';
+  if (tone === 'red') return 'border-[#FECACA] bg-[#FEF2F2]';
+  return 'border-[#E5E5E5] bg-[#F7F7F8]';
+}
+
 export function AgentEligibilityMatrixCard({
   profile,
   eligibilityNotes,
+  showTraining = false,
+  showMentorship = false,
 }: {
   profile: AgentEligibilitySnapshot;
   eligibilityNotes?: string | null;
+  showTraining?: boolean;
+  showMentorship?: boolean;
 }) {
   return (
     <Card>
@@ -33,7 +45,7 @@ export function AgentEligibilityMatrixCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
             <ShieldCheck className="h-4 w-4 text-[#991B1B]" aria-hidden="true" />
-            6-Dimension Qualification &amp; Legal Eligibility Tracker
+            Qualification &amp; Legal Eligibility Tracker
           </CardTitle>
           <div className="flex items-center gap-2">
             <Badge tone="dark">Track: {profile.track}</Badge>
@@ -45,19 +57,21 @@ export function AgentEligibilityMatrixCard({
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
-          <div className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 space-y-1.5">
-            <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">1. Training &amp; Assessments</p>
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-[#101010]">
-                {profile.completedModulesCount} / {profile.requiredModulesCount} Modules
-              </span>
-              <Badge tone={badgeToneForStatus(profile.trainingStatus)}>{profile.trainingStatus}</Badge>
+          {showTraining && (
+            <div className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 space-y-1.5">
+              <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">1. Training &amp; Assessments</p>
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-[#101010]">
+                  {profile.completedModulesCount} / {profile.requiredModulesCount} Modules
+                </span>
+                <Badge tone={badgeToneForStatus(profile.trainingStatus)}>{profile.trainingStatus}</Badge>
+              </div>
+              <p className="text-[#525252]">Avg Assessment Score: {profile.averageAssessmentScore}%</p>
             </div>
-            <p className="text-[#525252]">Avg Assessment Score: {profile.averageAssessmentScore}%</p>
-          </div>
+          )}
 
-          <div className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 space-y-1.5">
-            <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">2. RERA Registration &amp; Cert</p>
+          <div className={`rounded-xl border p-3.5 space-y-1.5 ${cardSurfaceForStatus(profile.reraVerificationStatus)}`}>
+            <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">RERA Registration &amp; Cert</p>
             <div className="flex items-center justify-between">
               <span className="font-extrabold text-[#101010] truncate">
                 {profile.reraRegistrationNumber || (profile.requiresReraRegistration ? 'Not Submitted' : 'RERA Exempt')}
@@ -69,35 +83,39 @@ export function AgentEligibilityMatrixCard({
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 space-y-1.5">
-            <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">3. Mentorship Assignment</p>
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-[#101010] inline-flex items-center gap-1">
-                <Users className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />
-                {profile.isApprovedSeniorMentor ? 'Approved Senior Mentor' : 'Mentorship Track'}
-              </span>
-              <Badge tone={badgeToneForStatus(profile.mentorshipStatus)}>{profile.mentorshipStatus}</Badge>
-            </div>
-            <p className="text-[#525252]">Managed by Super Admin supervision assignments</p>
-          </div>
+          {showMentorship && (
+            <>
+              <div className={`rounded-xl border p-3.5 space-y-1.5 ${cardSurfaceForStatus(profile.mentorshipStatus)}`}>
+                <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">Mentorship Assignment</p>
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-[#101010] inline-flex items-center gap-1">
+                    <Users className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />
+                    {profile.isApprovedSeniorMentor ? 'Approved Senior Mentor' : 'Mentorship Track'}
+                  </span>
+                  <Badge tone={badgeToneForStatus(profile.mentorshipStatus)}>{profile.mentorshipStatus}</Badge>
+                </div>
+                <p className="text-[#525252]">Managed by Super Admin supervision assignments</p>
+              </div>
 
-          <div className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 space-y-1.5">
-            <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">
-              4. Assisted Deals (Milestone Only)
-            </p>
-            <div className="flex items-center justify-between">
-              <span className="font-extrabold text-[#101010] tabular-nums">
-                {profile.assistedDealsCount} / {profile.assistedDealsMilestoneTarget} Verified
-              </span>
-              <Badge tone={profile.mentorshipMilestoneCompleted ? 'success' : 'info'}>
-                {profile.mentorshipMilestoneCompleted ? 'MILESTONE MET' : 'IN PROGRESS'}
-              </Badge>
-            </div>
-            <p className="text-[#525252]">Does not replace statutory RERA registration</p>
-          </div>
+              <div className={`rounded-xl border p-3.5 space-y-1.5 ${profile.mentorshipMilestoneCompleted ? 'border-[#BBF7D0] bg-[#F0FDF4]' : 'border-[#FDE68A] bg-[#FFFBEB]'}`}>
+                <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">
+                  Assisted Deals (Milestone Only)
+                </p>
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-[#101010] tabular-nums">
+                    {profile.assistedDealsCount} / {profile.assistedDealsMilestoneTarget} Verified
+                  </span>
+                  <Badge tone={profile.mentorshipMilestoneCompleted ? 'success' : 'info'}>
+                    {profile.mentorshipMilestoneCompleted ? 'MILESTONE MET' : 'IN PROGRESS'}
+                  </Badge>
+                </div>
+                <p className="text-[#525252]">Does not replace statutory RERA registration</p>
+              </div>
+            </>
+          )}
 
-          <div className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 space-y-1.5">
-            <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">5. Legal Eligibility</p>
+          <div className={`rounded-xl border p-3.5 space-y-1.5 ${cardSurfaceForStatus(profile.legalEligibilityStatus)}`}>
+            <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">Legal Eligibility</p>
             <div className="flex items-center justify-between">
               <span className="font-extrabold text-[#101010]">{profile.legalEligible ? 'Verified' : 'Restricted'}</span>
               <Badge tone={badgeToneForStatus(profile.legalEligibilityStatus)}>{profile.legalEligibilityStatus}</Badge>
@@ -109,9 +127,9 @@ export function AgentEligibilityMatrixCard({
             </p>
           </div>
 
-          <div className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 space-y-1.5">
+          <div className={`rounded-xl border p-3.5 space-y-1.5 ${profile.independentWorkEligible ? 'border-[#BBF7D0] bg-[#F0FDF4]' : 'border-[#FDE68A] bg-[#FFFBEB]'}`}>
             <p className="font-bold text-[#525252] uppercase tracking-wider text-[10px]">
-              6. Independent Work &amp; Ranking
+              Independent Work &amp; Ranking
             </p>
             <div className="flex items-center justify-between">
               <span className="font-extrabold text-[#101010] inline-flex items-center gap-1">
@@ -185,7 +203,7 @@ export function MandateConsentBox({
           onChange={(e) => onDisclaimerAcceptedChange(e.target.checked)}
           className="mt-0.5 h-4 w-4 accent-[#991B1B]"
         />
-        <span>AOD platform disclaimers, anti-circumvention, and RERA compliance terms acknowledged.</span>
+        <span>Agent On Deal platform disclaimers, anti-circumvention, and RERA compliance terms acknowledged.</span>
       </label>
     </div>
   );

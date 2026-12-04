@@ -33,8 +33,11 @@ export default function AdminVerificationPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-[#101010]">Verification Queue</h1>
-        <p className="text-xs text-[#525252]">Verified labels are awarded only after evidence review is completed here.</p>
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-[#525252]">
+          Administration / Verification Queue
+        </p>
+        <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Verification Queue</h1>
+        <p className="mt-1 text-xs text-[#525252]">Verified labels are awarded only after evidence review is completed here.</p>
       </div>
 
       <DataTable

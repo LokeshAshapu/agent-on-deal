@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   ForbiddenException,
   Get,
@@ -863,6 +864,20 @@ export class AgentOnboardingService {
     agentUserId: string,
     dto: ReturnType<typeof reviewAgentReraSchema.parse>,
   ) {
+    const existingCore = await this.prisma.agentProfile.findUnique({
+      where: { userId: agentUserId },
+      select: { approvalStatus: true },
+    });
+    if (
+      existingCore &&
+      (existingCore.approvalStatus === 'REJECTED' || existingCore.approvalStatus === 'CHANGES_REQUESTED')
+    ) {
+      throw new ConflictException({
+        code: 'CLEAN_CORE_AUTHORITATIVE_LOCK',
+        message:
+          'This agent has an authoritative Clean Core review decision. Use /core/admin/agents/:userId/review instead of the legacy RERA queue.',
+      });
+    }
     const profile = await this.ensureProfile(agentUserId);
     await this.prisma.$transaction(async (tx) => {
       await tx.agentOnboardingProfile.update({

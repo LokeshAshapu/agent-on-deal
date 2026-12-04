@@ -5,6 +5,7 @@ export * from './atoms/inputs';
 export * from './atoms/primitives';
 export * from './atoms/brand';
 export * from './atoms/b2b-primitives';
+export * from './atoms/floating-toast';
 export * from './molecules/property-card';
 export * from './molecules/kpi-card';
 export * from './molecules/data-table';

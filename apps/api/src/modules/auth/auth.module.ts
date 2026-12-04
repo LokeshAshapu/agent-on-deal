@@ -12,6 +12,7 @@ import {
   Module,
   Param,
   Post,
+  Query,
   Req,
   Res,
   UnauthorizedException,
@@ -38,8 +39,13 @@ import {
   resetPasswordSchema,
   verifyEmailTokenSchema,
 } from '@aod/validation';
-import type { AuthUserSession } from '@aod/types';
-import { OrgMemberStatus, OrganisationType } from '@prisma/client';
+import { SystemRole, type AuthUserSession } from '@aod/types';
+import {
+  CoreAgentApprovalStatus,
+  OrgMemberStatus,
+  OrganisationType,
+  VerificationStatus,
+} from '@prisma/client';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { RedisService } from '../../common/redis/redis.module';
 import { AuditService } from '../../common/audit/audit.module';
@@ -552,11 +558,16 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (user) {
       const token = crypto.randomBytes(24).toString('hex');
-      await this.prisma.credential.updateMany({
-        where: { userId: user.id, provider: 'LOCAL' },
-        data: {
-          resetToken: this.hashToken(token),
-          resetExpires: new Date(Date.now() + 30 * 60 * 1000),
+      const resetToken = this.hashToken(token);
+      const resetExpires = new Date(Date.now() + 30 * 60 * 1000);
+      await this.prisma.credential.upsert({
+        where: { userId_provider: { userId: user.id, provider: 'LOCAL' } },
+        update: { resetToken, resetExpires },
+        create: {
+          userId: user.id,
+          provider: 'LOCAL',
+          resetToken,
+          resetExpires,
         },
       });
       const resetMail = buildPasswordResetEmail({
@@ -910,6 +921,237 @@ export class AuthService {
     return { verified: true, phoneVerified: true, user: payload.sessionProfile };
   }
 
+  private signGoogleOAuthState(nonce: string, issuedAt: number): string {
+    return crypto
+      .createHmac('sha256', getJwtAccessSecret())
+      .update(`google_oauth:${nonce}:${issuedAt}`)
+      .digest('hex');
+  }
+
+  async getGoogleAuthorizationUrl(): Promise<{ redirectUrl: string }> {
+    const google = this.integrations.getIntegrationStatuses().find((s) => s.key === 'google_oauth');
+    if (!google?.configured) {
+      throw new ServiceUnavailableException({
+        code: 'GOOGLE_OAUTH_UNCONFIGURED',
+        message: 'Google sign-in requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.',
+      });
+    }
+
+    const nonce = crypto.randomBytes(16).toString('hex');
+    const issuedAt = Date.now();
+    const sig = this.signGoogleOAuthState(nonce, issuedAt);
+    const state = `${nonce}.${issuedAt}.${sig}`;
+    await this.redis.setJson(`oauth:google:state:${nonce}`, { issuedAt }, 600);
+
+    const params = new URLSearchParams({
+      client_id: process.env.GOOGLE_CLIENT_ID!,
+      redirect_uri: process.env.GOOGLE_CALLBACK_URL || 'http://localhost:4000/api/v1/auth/google/callback',
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      prompt: 'select_account',
+    });
+    return { redirectUrl: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` };
+  }
+
+  async handleGoogleCallback(
+    params: { code?: string; state?: string; error?: string },
+    meta: { userAgent?: string; ipAddress?: string },
+  ) {
+    if (params.error) {
+      throw new UnauthorizedException({
+        code: 'GOOGLE_OAUTH_DENIED',
+        message: 'Google sign-in was cancelled or denied.',
+      });
+    }
+    if (!params.code || !params.state) {
+      throw new BadRequestException({
+        code: 'GOOGLE_OAUTH_INVALID_REQUEST',
+        message: 'Missing Google authorization code or state.',
+      });
+    }
+
+    const stateParts = params.state.split('.');
+    if (stateParts.length !== 3) {
+      throw new UnauthorizedException({
+        code: 'GOOGLE_OAUTH_STATE_INVALID',
+        message: 'Invalid Google sign-in state.',
+      });
+    }
+    const [nonce, issuedAtStr, sig] = stateParts;
+    const issuedAt = Number(issuedAtStr);
+    if (!nonce || !issuedAtStr || !sig || !Number.isFinite(issuedAt) || Date.now() - issuedAt > 10 * 60 * 1000) {
+      throw new UnauthorizedException({
+        code: 'GOOGLE_OAUTH_STATE_EXPIRED',
+        message: 'Google sign-in session expired. Please try again.',
+      });
+    }
+    const expectedSig = this.signGoogleOAuthState(nonce, issuedAt);
+    if (
+      sig.length !== expectedSig.length ||
+      !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
+    ) {
+      throw new UnauthorizedException({
+        code: 'GOOGLE_OAUTH_STATE_INVALID',
+        message: 'Invalid Google sign-in state signature.',
+      });
+    }
+    await this.redis.del(`oauth:google:state:${nonce}`);
+
+    const clientId = process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+    if (!clientId || !clientSecret) {
+      throw new ServiceUnavailableException({
+        code: 'GOOGLE_OAUTH_UNCONFIGURED',
+        message: 'Google sign-in requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.',
+      });
+    }
+
+    const redirectUri = process.env.GOOGLE_CALLBACK_URL || 'http://localhost:4000/api/v1/auth/google/callback';
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: params.code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+      }).toString(),
+    });
+    if (!tokenRes.ok) {
+      throw new UnauthorizedException({
+        code: 'GOOGLE_TOKEN_EXCHANGE_FAILED',
+        message: 'Failed to exchange Google authorization code.',
+      });
+    }
+    const tokenJson = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      throw new UnauthorizedException({
+        code: 'GOOGLE_TOKEN_MISSING',
+        message: 'Google access token was not returned.',
+      });
+    }
+
+    const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+    });
+    if (!profileRes.ok) {
+      throw new UnauthorizedException({
+        code: 'GOOGLE_PROFILE_FETCH_FAILED',
+        message: 'Unable to retrieve your Google profile.',
+      });
+    }
+    const profile = (await profileRes.json()) as {
+      sub?: string;
+      email?: string;
+      email_verified?: boolean;
+      name?: string;
+      picture?: string;
+    };
+
+    if (!profile.sub || !profile.email || profile.email_verified !== true) {
+      throw new UnauthorizedException({
+        code: 'GOOGLE_EMAIL_UNVERIFIED',
+        message: 'A verified Google email address is required to sign in.',
+      });
+    }
+
+    const email = profile.email.trim().toLowerCase();
+    const displayName = (profile.name || email.split('@')[0] || 'Agent').trim().slice(0, 120);
+
+    const existingGoogleCred = await this.prisma.credential.findUnique({
+      where: { provider_providerId: { provider: 'GOOGLE', providerId: profile.sub } },
+      include: { user: true },
+    });
+
+    let userId: string;
+    if (existingGoogleCred?.user) {
+      userId = existingGoogleCred.user.id;
+    } else {
+      const existingUser = await this.prisma.user.findUnique({ where: { email } });
+      if (existingUser) {
+        if (existingUser.deletedAt || existingUser.status !== 'ACTIVE') {
+          throw new UnauthorizedException({
+            code: 'ACCOUNT_UNAVAILABLE',
+            message: 'Account is inactive or suspended.',
+          });
+        }
+        await this.prisma.credential.upsert({
+          where: { userId_provider: { userId: existingUser.id, provider: 'GOOGLE' } },
+          update: { providerId: profile.sub },
+          create: {
+            userId: existingUser.id,
+            provider: 'GOOGLE',
+            providerId: profile.sub,
+          },
+        });
+        if (!existingUser.emailVerified) {
+          await this.prisma.user.update({
+            where: { id: existingUser.id },
+            data: { emailVerified: true },
+          });
+        }
+        userId = existingUser.id;
+      } else {
+        const createdUser = await this.prisma.$transaction(async (tx) => {
+          const user = await tx.user.create({
+            data: {
+              email,
+              fullName: displayName,
+              slug: this.slugify(displayName),
+              emailVerified: true,
+              profile: { create: { avatarUrl: profile.picture || null } },
+              notificationPreference: { create: {} },
+              credentials: {
+                create: {
+                  provider: 'GOOGLE',
+                  providerId: profile.sub,
+                },
+              },
+            },
+          });
+
+          const roleRecord = await tx.role.findUnique({
+            where: { code: SystemRole.INDEPENDENT_AGENT },
+          });
+          if (roleRecord) {
+            await tx.userRole.create({
+              data: { userId: user.id, roleId: roleRecord.id },
+            });
+          }
+
+          await tx.agentProfile.create({
+            data: {
+              userId: user.id,
+              displayName,
+              verificationStatus: VerificationStatus.UNVERIFIED,
+              approvalStatus: CoreAgentApprovalStatus.PENDING,
+            },
+          });
+
+          return user;
+        });
+        userId = createdUser.id;
+      }
+    }
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { lastLoginAt: new Date() },
+    });
+
+    await this.audit.log({
+      actorUserId: userId,
+      action: 'AUTH_GOOGLE_LOGIN',
+      resourceType: 'USER',
+      resourceId: userId,
+      ipAddress: meta.ipAddress,
+    });
+
+    return this.issueTokensForUser(userId, email, meta);
+  }
+
   async listSessions(userId: string) {
     return this.prisma.session.findMany({
       where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
@@ -992,7 +1234,7 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @Post('refresh')
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -1120,20 +1362,35 @@ export class AuthController {
   @Public()
   @Get('google')
   googleAuthStatus() {
-    const google = this.integrations.getIntegrationStatuses().find((s) => s.key === 'google_oauth');
-    if (!google?.configured) {
-      throw new ServiceUnavailableException({
-        code: 'GOOGLE_OAUTH_UNCONFIGURED',
-        message: 'Google sign-in requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.',
-      });
+    return this.auth.getGoogleAuthorizationUrl();
+  }
+
+  @Public()
+  @Get('google/callback')
+  async googleAuthCallback(
+    @Query('code') code: string | undefined,
+    @Query('state') state: string | undefined,
+    @Query('error') error: string | undefined,
+    @Req() req: Request,
+    @Res() res: Response,
+  ) {
+    const webBase = (
+      process.env.WEB_APP_URL ||
+      process.env.NEXT_PUBLIC_WEB_URL ||
+      'http://localhost:3000'
+    ).replace(/\/$/, '');
+
+    try {
+      const result = await this.auth.handleGoogleCallback(
+        { code, state, error },
+        { userAgent: req.headers['user-agent'], ipAddress: req.ip },
+      );
+      this.setRefreshCookie(res, result.rawRefresh);
+      return res.redirect(302, `${webBase}/auth/google/callback`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+      return res.redirect(302, `${webBase}/auth/login?google_error=${encodeURIComponent(msg)}`);
     }
-    const params = new URLSearchParams({
-      client_id: process.env.GOOGLE_CLIENT_ID!,
-      redirect_uri: process.env.GOOGLE_CALLBACK_URL || 'http://localhost:4000/api/v1/auth/google/callback',
-      response_type: 'code',
-      scope: 'openid email profile',
-    });
-    return { redirectUrl: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` };
   }
 
   @ApiBearerAuth()

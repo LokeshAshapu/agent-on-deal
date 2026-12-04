@@ -37,7 +37,7 @@ test.describe('Enterprise End-to-End Business, Marketplace & Admin Workflows', (
     try {
       // 1. Business Portal: Independent Agent creates & submits an isolated listing
       await loginBusinessPortal(bizPage, 'agent@agentondeal.local');
-      await bizPage.getByRole('link', { name: 'Inventory & Listings' }).click();
+      await bizPage.goto(`${QA_URLS.business}/listings`);
       await bizPage.getByText('Property Inventory').waitFor({ state: 'visible' });
 
       await bizPage.getByRole('button', { name: /New Listing/i }).click();
@@ -56,7 +56,7 @@ test.describe('Enterprise End-to-End Business, Marketplace & Admin Workflows', (
 
       // 2. Super Admin Portal: Admin moderates & publishes the QA listing
       await loginAdminPortal(admPage, 'admin@agentondeal.local');
-      await admPage.getByRole('link', { name: 'Listing Moderation' }).click();
+      await admPage.goto(`${QA_URLS.admin}/moderation`);
       await admPage.getByText(listingTitle).waitFor({ state: 'visible', timeout: 20_000 });
       const moderationRow = admPage.locator('tr').filter({ hasText: listingTitle });
       await moderationRow.getByRole('button', { name: 'Approve & Publish' }).click();
@@ -74,7 +74,7 @@ test.describe('Enterprise End-to-End Business, Marketplace & Admin Workflows', (
       await cardLink.click();
       await expect(pubPage.getByRole('heading', { name: listingTitle })).toBeVisible({ timeout: 20_000 });
       // Phase 1 quarantines public consumer self-service enquiry form while preserving backend B2C CRM routes
-      await expect(pubPage.getByText('Phase 1: Agent-to-Agent Collaboration Only')).toBeVisible();
+      await expect(pubPage.getByText('Agent-to-Agent Collaboration Only')).toBeVisible();
       await expect(pubPage.getByRole('button', { name: 'Send Enquiry' })).toHaveCount(0);
 
       const searchList = await request.get(`${QA_URLS.api}/search/properties?q=${encodeURIComponent(runId)}&limit=1`);
@@ -97,7 +97,7 @@ test.describe('Enterprise End-to-End Business, Marketplace & Admin Workflows', (
       expect(enqRes.ok(), await enqRes.text()).toBe(true);
 
       // 4. Business CRM: Agent inspects lead, updates status & saves private note
-      await bizPage.getByRole('link', { name: 'CRM & Lead Pipeline' }).click();
+      await bizPage.goto(`${QA_URLS.business}/crm`);
       await bizPage.getByText('CRM Lead Inbox, Site Visits & Messages').waitFor({ state: 'visible', timeout: 25_000 });
       const leadCard = bizPage.getByRole('button', { name: new RegExp(`QA Buyer ${runId}`) });
       await expect(leadCard).toBeVisible({ timeout: 20_000 });
@@ -216,7 +216,7 @@ test.describe('Enterprise End-to-End Business, Marketplace & Admin Workflows', (
     const agencyPage = await agencyCtx.newPage();
     try {
       await loginBusinessPortal(agencyPage, 'agency@agentondeal.local');
-      await agencyPage.getByRole('link', { name: 'Agency & Teams' }).click();
+      await agencyPage.goto(`${QA_URLS.business}/agency`);
       await expect(agencyPage.getByRole('heading', { name: 'Apex Prime Realty' })).toBeVisible();
 
       const branchTitle = `QA Branch ${runId}`;
@@ -247,7 +247,7 @@ test.describe('Enterprise End-to-End Business, Marketplace & Admin Workflows', (
     const billPage = await billCtx.newPage();
     try {
       await loginBusinessPortal(billPage, billEmail);
-      await billPage.getByRole('link', { name: 'Plans & Billing' }).click();
+      await billPage.goto(`${QA_URLS.business}/billing`);
       await expect(billPage.getByText('Subscriptions, Credits & Billing')).toBeVisible();
       await expect(billPage.getByText(/RAZORPAY/i).first()).toBeVisible();
 

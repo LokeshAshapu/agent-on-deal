@@ -35,7 +35,7 @@ function ResetPasswordInner() {
             Set New Password
           </CardTitle>
           <CardDescription>
-            Enter your reset token from Mailpit and choose a strong password (8+ chars, upper, lower, and digit).
+            Enter the reset token sent to your email via Nodemailer and choose a strong password (8+ chars, upper, lower, and digit).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

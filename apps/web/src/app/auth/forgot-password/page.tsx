@@ -8,14 +8,19 @@ import { apiClient } from '@/lib/store';
 export default function ForgotPasswordPage() {
   const [email, setEmail] = React.useState('');
   const [msg, setMsg] = React.useState<string | null>(null);
+  const [err, setErr] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setMsg(null);
+    setErr(null);
     setLoading(true);
     try {
       const res = await apiClient.post<{ message: string }>('/auth/forgot-password', { email });
       setMsg(res.data.message);
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Unable to send password reset instructions.');
     } finally {
       setLoading(false);
     }
@@ -37,20 +42,14 @@ export default function ForgotPasswordPage() {
               Request Reset Instructions
             </Button>
           </form>
+          {err && (
+            <div role="alert" className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-3 text-xs font-semibold text-[#991B1B]">
+              {err}
+            </div>
+          )}
           {msg && (
-            <div className="rounded-md bg-[#F7F7F8] border border-[#E5E5E5] p-3 text-xs text-[#101010] space-y-2">
+            <div className="rounded-md bg-[#F7F7F8] border border-[#E5E5E5] p-3 text-xs text-[#101010]">
               <p>{msg}</p>
-              <p>
-                Local Mailpit Inbox:{' '}
-                <a
-                  href={process.env.NEXT_PUBLIC_MAILPIT_URL || 'http://localhost:8025'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-bold text-[#991B1B] underline"
-                >
-                  Open Mailpit UI
-                </a>
-              </p>
             </div>
           )}
           <div className="flex justify-between text-xs font-bold">

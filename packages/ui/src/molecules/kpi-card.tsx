@@ -12,6 +12,7 @@ export function KpiMetricCard({
   trendPct,
   icon,
   loading = false,
+  highlightHint = false,
   className,
 }: {
   label: string;
@@ -20,12 +21,13 @@ export function KpiMetricCard({
   trendPct?: number;
   icon?: React.ReactNode;
   loading?: boolean;
+  highlightHint?: boolean;
   className?: string;
 }) {
   if (loading) {
     return (
       <Card className={className}>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 p-5">
           <Skeleton className="h-4 w-28" />
           <Skeleton className="h-8 w-24" />
           <Skeleton className="h-3 w-36" />
@@ -35,14 +37,14 @@ export function KpiMetricCard({
   }
 
   return (
-    <Card className={cn('hover:border-[#101010]/30 transition-colors', className)}>
+    <Card className={cn('hover:border-[#A3A3A3] transition-colors', className)}>
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#525252]">{label}</p>
-          {icon && <div className="rounded-lg bg-[#F7F7F8] p-2 text-[#101010]">{icon}</div>}
+          <p className="text-xs font-medium text-[#525252]">{label}</p>
+          {icon && <div className="rounded-xl bg-[#F8F8F8] p-2 text-[#101010]">{icon}</div>}
         </div>
         <div className="mt-2 flex items-baseline gap-2.5">
-          <span className="text-2xl font-extrabold tracking-tight text-[#101010] tabular-nums">{value}</span>
+          <span className="text-3xl font-bold tracking-tight text-[#101010] tabular-nums">{value}</span>
           {typeof trendPct === 'number' && (
             <span
               className={cn(
@@ -55,7 +57,11 @@ export function KpiMetricCard({
             </span>
           )}
         </div>
-        {hint && <p className="mt-1 text-xs text-[#525252]">{hint}</p>}
+        {hint && (
+          <p className={cn('mt-1 text-[11px]', highlightHint ? 'font-semibold text-[#991B1B]' : 'text-[#525252]')}>
+            {hint}
+          </p>
+        )}
       </CardContent>
     </Card>
   );

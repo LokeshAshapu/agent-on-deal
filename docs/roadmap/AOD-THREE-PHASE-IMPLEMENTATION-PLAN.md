@@ -94,3 +94,14 @@
 ## Future Phases (Post-Phase-3 Roadmap Reference Only)
 - **Phase 4 — Transaction Execution & Settlement Governance:** Advance payment proof uploads, registration milestone/delay tracking, customizable agent commission split agreements, commission settlement ledger, formal poaching/circumvention dispute resolution.
 - **Phase 5 — Commercial Growth & Academy:** Brokerage subscriptions, promoted collaboration slots, optional LMS courses & mentorship badges.
+
+
+---
+
+## Clean Core Frontend Cutover & Phase 1 Completion Status (2026-11-27)
+
+- **@aod/api-client & Backend Authority:** Added typed `client.core` namespaces (`agents`, `inventory`, `requirements`, `matching`, `collaborations`, `disclosure`, `messaging`, `notifications`, `admin`) with single controlled retry on idempotent `GET`/`HEAD` (`502`/`503`/network failures), aligned `aod_refresh_token` cross-portal cookie on `/core/agents/register`, enforced public directory filtering, and locked Clean Core review authority over legacy RERA review overrides.
+- **Public Portal (`:3000`):** Wired `/auth/register` to `POST /core/agents/register` directing unified agent accounts straight to `:3001/profile`.
+- **Business Workspace (`:3001`):** Integrated Clean Core Command Center (`/`), Profile & Verification (`/profile`), Partner Directory (`/directory`), Sell Inventory (`/inventory`), Buyer Requirements (`/requirements`), Agent Matches (`/matches`), Collaboration Workspace & 3-Stage Disclosure (`/collaborations/[id]`), and Notifications & Preferences (`/notifications`).
+- **Admin Portal (`:3002`):** Wired Operations Overview (`/`), Agent Governance & History (`/agents`), Clean Core Inventory QC (`/enquiries-review`), Buyer Requirements Oversight (`/requirements-review`), and Stage 3 Policy & Disclosure Audits (`/security`) alongside non-breaking legacy queue tabs.
+- **Stage 3 Policy:** Maintained strict backend + UI `STAGE3_LOCKED_POLICY_UNAPPROVED` isolation across all discovery, matching, disclosure, messaging, and admin audit views.

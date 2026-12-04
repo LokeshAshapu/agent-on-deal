@@ -192,3 +192,65 @@ export async function dispatchExternalNotification(
 export async function processAgentMatchingSweep(prisma: PrismaClient) {
   return runAgentMatchingSweep(prisma);
 }
+
+export async function processCoreMatchExpiry(prisma: PrismaClient) {
+  const now = new Date();
+  const expiredCandidates = await prisma.coreMatch.findMany({
+    where: {
+      status: 'REQUESTED',
+      expiresAt: { lt: now },
+    },
+    select: {
+      id: true,
+      inventoryAgentUserId: true,
+      requirementAgentUserId: true,
+      expiresAt: true,
+    },
+    take: 100,
+  });
+
+  let expiredCount = 0;
+  for (const m of expiredCandidates) {
+    const claim = await prisma.coreMatch.updateMany({
+      where: { id: m.id, status: 'REQUESTED' },
+      data: {
+        status: 'EXPIRED',
+        expiredAt: now,
+      },
+    });
+    if (claim.count === 0) continue;
+    expiredCount += 1;
+
+    await Promise.all([
+      prisma.notification.createMany({
+        data: [
+          {
+            userId: m.inventoryAgentUserId,
+            title: 'Collaboration Match Expired',
+            body: 'The 8-hour response window elapsed before acceptance. Under one-time rules, this match has expired.',
+            category: 'CORE_MATCH_EXPIRED',
+            actionUrl: '/matches?tab=collaborations',
+          },
+          {
+            userId: m.requirementAgentUserId,
+            title: 'Collaboration Match Expired',
+            body: 'The 8-hour response window elapsed before acceptance. Under one-time rules, this match has expired.',
+            category: 'CORE_MATCH_EXPIRED',
+            actionUrl: '/matches?tab=collaborations',
+          },
+        ],
+      }),
+      prisma.auditLog.create({
+        data: {
+          actorUserId: m.requirementAgentUserId,
+          action: 'CORE_MATCH_EXPIRED_SWEEP',
+          resourceType: 'CORE_MATCH',
+          resourceId: m.id,
+          metadataJson: { expiresAt: m.expiresAt?.toISOString() ?? null },
+        },
+      }),
+    ]);
+  }
+
+  return { expiredCoreMatchesCount: expiredCount };
+}

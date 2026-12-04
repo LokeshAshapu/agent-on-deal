@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-[#F7F7F8] font-sans text-[#101010] antialiased flex flex-col">
+      <body className="min-h-screen bg-white font-sans text-[#101010] antialiased flex flex-col">
         <AppProviders>
           <MarketplaceHeader />
           <div className="flex-1">{children}</div>

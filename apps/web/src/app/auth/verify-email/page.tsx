@@ -69,7 +69,7 @@ function VerifyEmailInner() {
             Verify Your Email
           </CardTitle>
           <CardDescription>
-            Verify with a 6-digit Email OTP sent via Nodemailer or paste the verification token from Mailpit.
+            Verify with a 6-digit Email OTP sent via Nodemailer or paste the verification token from your email.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

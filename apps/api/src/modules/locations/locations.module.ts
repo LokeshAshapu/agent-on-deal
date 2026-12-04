@@ -114,7 +114,17 @@ export class LocationsService {
       include: {
         city: { include: { state: true } },
         neighbourhoods: true,
-        projects: { where: { status: ListingStatus.PUBLISHED }, take: 6, include: { developer: { include: { organisation: true } } } },
+        projects: {
+          where: { status: ListingStatus.PUBLISHED },
+          take: 6,
+          include: {
+            developer: {
+              include: {
+                organisation: { select: { id: true, name: true, slug: true, verificationStatus: true } },
+              },
+            },
+          },
+        },
       },
     });
     if (locality) {

@@ -36,8 +36,8 @@ test.describe('AGENT ON DEAL Enterprise Accessibility Audit (axe-core WCAG 2.1 A
     { portal: 'web-tools', url: `${QA_URLS.web}/tools`, waitForText: 'Investment Calculators' },
     { portal: 'web-login', url: `${QA_URLS.web}/auth/login`, waitForText: 'Sign In' },
     { portal: 'web-register', url: `${QA_URLS.web}/auth/register`, waitForText: 'Full Name' },
-    { portal: 'business-login', url: `${QA_URLS.business}/`, waitForText: 'Agent Portal Sign In' },
-    { portal: 'admin-login', url: `${QA_URLS.admin}/`, waitForText: 'Platform Administration Sign In' },
+    { portal: 'business-login', url: `${QA_URLS.web}/workspace`, waitForText: 'Sign In' },
+    { portal: 'admin-login', url: `${QA_URLS.web}/admin`, waitForText: 'Sign In' },
   ];
 
   for (const target of targets) {

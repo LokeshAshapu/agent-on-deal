@@ -1,5 +1,11 @@
 import type { ApiResponse, PaginationMeta } from '@aod/types';
 import { io, type Socket } from 'socket.io-client';
+import { createCoreApi } from './core';
+
+export * from './core';
+
+const RETRYABLE_METHODS = new Set(['GET', 'HEAD']);
+const RETRYABLE_STATUSES = new Set([502, 503]);
 
 export class ApiClientError extends Error {
   readonly code: string;
@@ -29,6 +35,8 @@ export class AodApiClient {
   private readonly onUnauthorized?: () => void;
   private refreshPromise: Promise<string | null> | null = null;
 
+  readonly core: ReturnType<typeof createCoreApi>;
+
   constructor(config: ApiClientConfig = {}) {
     const envApiUrl =
       typeof globalThis !== 'undefined'
@@ -39,11 +47,17 @@ export class AodApiClient {
     this.getAccessToken = config.getAccessToken;
     this.onTokensRefreshed = config.onTokensRefreshed;
     this.onUnauthorized = config.onUnauthorized;
+    this.core = createCoreApi(this);
   }
 
   async request<T>(
     path: string,
-    options: RequestInit & { query?: Record<string, unknown>; organisationId?: string | null; skipRefresh?: boolean } = {},
+    options: RequestInit & {
+      query?: Record<string, unknown>;
+      organisationId?: string | null;
+      skipRefresh?: boolean;
+      retryAttempt?: number;
+    } = {},
   ): Promise<{ data: T; meta?: PaginationMeta & Record<string, unknown> }> {
     const url = this.buildUrl(path, options.query);
     const headers = new Headers(options.headers);
@@ -58,11 +72,33 @@ export class AodApiClient {
       headers.set('x-organisation-id', options.organisationId);
     }
 
-    const response = await fetch(url, {
-      ...options,
-      headers,
-      credentials: 'include',
-    });
+    const method = (options.method || 'GET').toUpperCase();
+    const retryAttempt = options.retryAttempt ?? 0;
+    const canRetryIdempotent = RETRYABLE_METHODS.has(method) && retryAttempt < 1;
+
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...options,
+        headers,
+        credentials: 'include',
+      });
+    } catch (networkErr) {
+      if (canRetryIdempotent) {
+        await new Promise((r) => setTimeout(r, 250));
+        return this.request<T>(path, { ...options, retryAttempt: retryAttempt + 1 });
+      }
+      throw new ApiClientError(
+        networkErr instanceof Error ? networkErr.message : 'Network request failed',
+        'NETWORK_ERROR',
+        0,
+      );
+    }
+
+    if (RETRYABLE_STATUSES.has(response.status) && canRetryIdempotent) {
+      await new Promise((r) => setTimeout(r, 250));
+      return this.request<T>(path, { ...options, retryAttempt: retryAttempt + 1 });
+    }
 
     if (response.status === 401 && !options.skipRefresh && !path.startsWith('/auth/refresh')) {
       const refreshed = await this.tryRefreshToken();

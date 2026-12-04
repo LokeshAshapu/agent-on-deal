@@ -632,11 +632,198 @@ describe('AGENT ON DEAL Enterprise Security Test Suite (RBAC, IDOR, CSRF, Sessio
       })
       .expect(400);
 
-    const agentsRes = await request(baseUrl).get('/api/v1/agents').expect(200);
+    await request(baseUrl).get('/api/v1/agents').expect(401);
+    const agentsRes = await request(baseUrl)
+      .get('/api/v1/agents')
+      .set('Authorization', `Bearer ${buyer.accessToken}`)
+      .expect(200);
     expect(Array.isArray(agentsRes.body.data)).toBe(true);
     for (const ag of agentsRes.body.data as Array<Record<string, unknown>>) {
       expect(ag.email).toBeUndefined();
       expect(ag.phone).toBeUndefined();
     }
+  });
+
+  it('12. Enforces Phase 0 public disclosure scrubbing, fine-grained spatial bounds, DRAFT project gating, and strict DTO validation', async () => {
+    const agent = await loginWithCookies('agent@agentondeal.local');
+    const owner = await loginWithCookies('owner@agentondeal.local');
+    const buyer = await loginWithCookies('buyer@agentondeal.local');
+    const hierarchy = await request(baseUrl).get('/api/v1/locations/hierarchy').expect(200);
+    const state = hierarchy.body.data.countries[0].states[0];
+    const city = state.cities[0];
+    const locality = city.localities[0];
+
+    const secretAddress = `Plot 99-Secret Villa, Lane 4 ${runId}`;
+    const createdProp = await request(baseUrl)
+      .post('/api/v1/properties')
+      .set('Authorization', `Bearer ${agent.accessToken}`)
+      .send({
+        title: `Phase0 Hardening Listing ${runId}`,
+        description: 'Property verifying coordinates, street address, and contact scrubbing on public endpoints.',
+        category: 'RESIDENTIAL',
+        propertyType: 'APARTMENT',
+        purpose: 'BUY',
+        stateId: state.id,
+        cityId: city.id,
+        localityId: locality.id,
+        addressLine: secretAddress,
+        postalCode: '560038',
+        landmark: 'Near Private Gate',
+        latitude: 12.9716,
+        longitude: 77.5946,
+        price: 15500000,
+      })
+      .expect(201);
+    const propId = createdProp.body.data.id as string;
+    const propSlug = createdProp.body.data.slug as string;
+    createdListingIds.push(propId);
+
+    // Owner item endpoint succeeds with coordinates; non-owner receives 403
+    const ownerItemRes = await request(baseUrl)
+      .get(`/api/v1/properties/item/${propId}`)
+      .set('Authorization', `Bearer ${agent.accessToken}`)
+      .expect(200);
+    expect(ownerItemRes.body.data.property.latitude).toBeCloseTo(12.9716, 3);
+    await request(baseUrl)
+      .get(`/api/v1/properties/item/${propId}`)
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .expect(403);
+
+    // Publish temporarily so public slug + search return it cleanly
+    await prisma.propertyListing.update({
+      where: { id: propId },
+      data: { listingStatus: 'PUBLISHED', verificationStatus: 'VERIFIED' },
+    });
+
+    const publicDetail = await request(baseUrl).get(`/api/v1/properties/${propSlug}`).expect(200);
+    const pubListing = publicDetail.body.data.listing as Record<string, any>;
+    expect(pubListing.documents).toEqual([]);
+    expect(pubListing.property.latitude).toBeNull();
+    expect(pubListing.property.longitude).toBeNull();
+    expect(pubListing.property.postalCode).toBeNull();
+    expect(pubListing.property.landmark).toBeNull();
+    expect(pubListing.property.addressLine).not.toContain('99-Secret');
+    expect(pubListing.createdBy?.email).toBeUndefined();
+    expect(pubListing.createdBy?.phone).toBeUndefined();
+    expect(pubListing.organisation?.email).toBeUndefined();
+    expect(pubListing.organisation?.phone).toBeUndefined();
+
+    const searchRes = await request(baseUrl)
+      .get('/api/v1/search/properties?south=12.970&north=12.972&west=77.594&east=77.596&radiusKm=0.1')
+      .expect(200);
+    expect(Array.isArray(searchRes.body.data)).toBe(true);
+    for (const item of searchRes.body.data as Array<Record<string, unknown>>) {
+      expect(item.latitude).toBeNull();
+      expect(item.longitude).toBeNull();
+    }
+
+    await request(baseUrl).get('/api/v1/agents').expect(401);
+    const agentsRes = await request(baseUrl)
+      .get('/api/v1/agents')
+      .set('Authorization', `Bearer ${agent.accessToken}`)
+      .expect(200);
+    const firstAgent = agentsRes.body.data[0] as { slug?: string } | undefined;
+    if (firstAgent?.slug) {
+      await request(baseUrl).get(`/api/v1/agents/${firstAgent.slug}`).expect(401);
+      const agentDetail = await request(baseUrl)
+        .get(`/api/v1/agents/${firstAgent.slug}`)
+        .set('Authorization', `Bearer ${agent.accessToken}`)
+        .expect(200);
+      expect(agentDetail.body.data.email).toBeUndefined();
+      expect(agentDetail.body.data.phone).toBeUndefined();
+      expect(agentDetail.body.data.profile?.reraAgentRegistration).toBeUndefined();
+    }
+
+    await request(baseUrl).get('/api/v1/agencies').expect(401);
+    const agenciesRes = await request(baseUrl)
+      .get('/api/v1/agencies')
+      .set('Authorization', `Bearer ${agent.accessToken}`)
+      .expect(200);
+    for (const ag of agenciesRes.body.data as Array<Record<string, unknown>>) {
+      expect(ag.email).toBeUndefined();
+      expect(ag.phone).toBeUndefined();
+      expect(ag.gstNumber).toBeUndefined();
+      expect(ag.reraNumber).toBeUndefined();
+    }
+    const firstAgency = agenciesRes.body.data[0] as { slug?: string } | undefined;
+    if (firstAgency?.slug) {
+      await request(baseUrl).get(`/api/v1/agencies/${firstAgency.slug}`).expect(401);
+      const agencyDetail = await request(baseUrl)
+        .get(`/api/v1/agencies/${firstAgency.slug}`)
+        .set('Authorization', `Bearer ${agent.accessToken}`)
+        .expect(200);
+      expect(agencyDetail.body.data.email).toBeUndefined();
+      expect(agencyDetail.body.data.phone).toBeUndefined();
+      expect(agencyDetail.body.data.gstNumber).toBeUndefined();
+      expect(agencyDetail.body.data.reraNumber).toBeUndefined();
+    }
+
+    const homepageRes = await request(baseUrl).get('/api/v1/cms/homepage').expect(200);
+    for (const item of homepageRes.body.data.featuredProperties as Array<Record<string, unknown>>) {
+      expect(item.latitude).toBeNull();
+      expect(item.longitude).toBeNull();
+    }
+
+    const servicesRes = await request(baseUrl).get('/api/v1/home-services').expect(200);
+    for (const svc of servicesRes.body.data as Array<Record<string, unknown>>) {
+      expect(svc.contactEmail).toBeUndefined();
+      expect(svc.contactPhone).toBeUndefined();
+    }
+
+    // Unpublished DRAFT project must not leak on public GET /projects/:slug
+    const draftProjSlug = `draft-sec-proj-${runId}`.toLowerCase();
+    const draftOrg = await prisma.organisation.create({
+      data: { name: `Draft Dev ${runId}`, slug: `draft-dev-${runId}`.toLowerCase(), type: 'DEVELOPER' },
+    });
+    createdOrganisationIds.push(draftOrg.id);
+    const devProfile = await prisma.developer.create({
+      data: { organisationId: draftOrg.id },
+    });
+    const draftProject = await prisma.project.create({
+      data: {
+        developerId: devProfile.id,
+        name: `Hidden Draft Project ${runId}`,
+        slug: draftProjSlug,
+        description: 'Hidden draft project description for Phase 0 gating validation.',
+        category: 'RESIDENTIAL',
+        cityId: city.id,
+        localityId: locality.id,
+        addressLine: 'Hidden Draft Site Address',
+        status: 'DRAFT',
+      },
+    });
+    await request(baseUrl).get(`/api/v1/projects/${draftProjSlug}`).expect(404);
+    await prisma.project.delete({ where: { id: draftProject.id } }).catch(() => undefined);
+
+    // Mass-assignment / Zod validation hardening on Home Services, Reviews, Messages & PM
+    await request(baseUrl)
+      .post(`/api/v1/home-services/${propId}/enquiry`)
+      .set('Authorization', `Bearer ${buyer.accessToken}`)
+      .send({ message: 'x', extraInjected: 'bad' })
+      .expect(400);
+    await request(baseUrl)
+      .post('/api/v1/reviews')
+      .set('Authorization', `Bearer ${buyer.accessToken}`)
+      .send({ targetType: 'INVALID_TYPE', rating: 99, body: 'bad' })
+      .expect(400);
+    await request(baseUrl)
+      .post(`/api/v1/messages/conversations/${propId}`)
+      .set('Authorization', `Bearer ${agent.accessToken}`)
+      .send({ body: '' })
+      .expect(400);
+
+    const pmOrgRes = await request(baseUrl)
+      .post('/api/v1/organisations')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .send({ name: `PM Sec Org ${runId}`, type: 'PROPERTY_MANAGEMENT' })
+      .expect(201);
+    const pmOrgId = pmOrgRes.body.data.id as string;
+    createdOrganisationIds.push(pmOrgId);
+    await request(baseUrl)
+      .post('/api/v1/property-management/portfolio')
+      .set('Authorization', `Bearer ${owner.accessToken}`)
+      .set('x-organisation-id', pmOrgId)
+      .send({ organisationId: draftOrg.id, extraAdminField: true })
+      .expect(400);
   });
 });

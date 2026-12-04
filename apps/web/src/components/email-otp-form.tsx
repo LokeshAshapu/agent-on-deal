@@ -95,30 +95,15 @@ export function EmailOtpForm({
     }
   };
 
-  const isLocalMailpit = (capabilities?.emailOtp?.provider || '').toLowerCase().includes('mailpit');
-
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-2 rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] p-3 text-xs text-[#101010]">
         <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#991B1B]" />
         <div className="space-y-1">
-          <p className="font-semibold">
-            {capabilities?.emailOtp?.provider || 'Nodemailer SMTP'}
-          </p>
+          <p className="font-semibold">Nodemailer SMTP</p>
           <p className="text-[#525252]">
-            {capabilities?.emailOtp?.message ||
-              'Receives a 6-digit one-time code via Nodemailer without third-party SMS costs.'}
+            Receives a 6-digit one-time code via Nodemailer without third-party SMS costs.
           </p>
-          {isLocalMailpit && capabilities?.mailpitUrl && (
-            <a
-              href={capabilities.mailpitUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-block font-bold text-[#991B1B] underline"
-            >
-              Open Local Mailpit Inbox →
-            </a>
-          )}
         </div>
       </div>
 

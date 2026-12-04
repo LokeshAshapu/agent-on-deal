@@ -26,6 +26,15 @@ import { CrmModule } from './modules/crm/crm.module';
 import { ProfessionalsModule } from './modules/professionals/professionals.module';
 import { CommercialModule } from './modules/commercial/commercial.module';
 import { OperationsModule } from './modules/operations/operations.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { DisclosureModule } from './modules/disclosure/disclosure.module';
+import { AgentsModule } from './modules/agents/agents.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
+import { RequirementsModule } from './modules/requirements/requirements.module';
+import { CoreMatchingModule } from './modules/core-matching/core-matching.module';
+import { CollaborationsModule } from './modules/collaborations/collaborations.module';
+import { MessagingModule } from './modules/messaging/messaging.module';
+import { AdminModule } from './modules/admin/admin.module';
 
 @Module({
   imports: [
@@ -61,6 +70,15 @@ import { OperationsModule } from './modules/operations/operations.module';
     B2bIntakeModule,
     MatchingModule,
     DealsModule,
+    NotificationsModule,
+    DisclosureModule,
+    AgentsModule,
+    InventoryModule,
+    RequirementsModule,
+    CoreMatchingModule,
+    CollaborationsModule,
+    MessagingModule,
+    AdminModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

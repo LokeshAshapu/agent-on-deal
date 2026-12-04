@@ -62,6 +62,35 @@ export default function AdminMatchingPage() {
   });
   const matches = overview?.matches ?? [];
 
+  const { data: coreOversight } = useQuery({
+    queryKey: ['admin-core-oversight'],
+    queryFn: async () =>
+      (
+        await adminApi.get<{
+          matches: Array<{
+            id: string;
+            status: string;
+            matchScore: number;
+            expiresAt?: string | null;
+            inventory: { title: string; approxAreaLabel: string };
+            requirement: { title: string };
+          }>;
+          collaborations: Array<{
+            id: string;
+            status: string;
+            currentDisclosureStage: string;
+            updatedAt: string;
+          }>;
+          stage3Requests: Array<{
+            id: string;
+            collaborationId: string;
+            status: string;
+            createdAt: string;
+          }>;
+        }>('/core/admin/oversight')
+      ).data,
+  });
+
   React.useEffect(() => {
     if (!config) return;
     setPriceTolerancePct(String(config.priceTolerancePct));
@@ -301,6 +330,46 @@ export default function AdminMatchingPage() {
                 )}
               </div>
             ))
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">
+            Clean Core Oversight — Matches ({coreOversight?.matches.length ?? 0}) · Collaborations (
+            {coreOversight?.collaborations.length ?? 0}) · Full Disclosure Requests (
+            {coreOversight?.stage3Requests.length ?? 0})
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4 text-xs">
+          {(coreOversight?.matches ?? []).length === 0 ? (
+            <p className="text-[#525252]">No Clean Core matches recorded yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {(coreOversight?.matches ?? []).slice(0, 15).map((cm) => (
+                <div
+                  key={cm.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E5E5] p-3"
+                >
+                  <div>
+                    <p className="font-bold text-[#101010]">
+                      {cm.inventory?.title} ↔ {cm.requirement?.title}
+                    </p>
+                    <p className="text-[#525252]">
+                      {cm.inventory?.approxAreaLabel}
+                      {cm.expiresAt ? ` · Expires ${new Date(cm.expiresAt).toLocaleString()}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={cm.status === 'STAGE2_ACCEPTED' ? 'success' : cm.status === 'EXPIRED' ? 'warning' : 'neutral'}>
+                      {cm.status}
+                    </Badge>
+                    <Badge tone="dark">Score {cm.matchScore}%</Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>

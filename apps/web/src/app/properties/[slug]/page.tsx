@@ -364,8 +364,9 @@ export default function PropertyDetailPage() {
 
               <p className="mt-2 flex items-center gap-1.5 text-sm font-medium text-[#525252]">
                 <MapPin className="h-4 w-4 text-[#DC2626]" />
-                {listing.property.addressLine}, {listing.property.locality.name}, {listing.property.city.name},{' '}
-                {listing.property.state.name} — {listing.property.postalCode}
+                {listing.property.postalCode
+                  ? `${listing.property.addressLine}, ${listing.property.locality.name}, ${listing.property.city.name}, ${listing.property.state.name} — ${listing.property.postalCode}`
+                  : `${listing.property.locality.name}, ${listing.property.city.name}, ${listing.property.state.name} (Exact street address disclosed only after approved confirmation)`}
               </p>
 
               <div className="mt-6 grid grid-cols-2 gap-4 rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] p-4 sm:grid-cols-4">
@@ -489,7 +490,7 @@ export default function PropertyDetailPage() {
         <aside className="lg:col-span-4">
           <Card className="sticky top-20">
             <CardHeader>
-              <CardTitle>Phase 1: Agent-to-Agent Collaboration Only</CardTitle>
+              <CardTitle>Agent-to-Agent Collaboration Only</CardTitle>
               <p className="text-xs text-[#525252]">
                 {listing.postedByType} •{' '}
                 {listing.organisation?.verificationStatus === 'VERIFIED'
@@ -499,7 +500,7 @@ export default function PropertyDetailPage() {
             </CardHeader>
             <CardContent className="space-y-4 text-xs">
               <div className="rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 space-y-2 text-[#525252] leading-relaxed">
-                <p className="font-bold text-[#101010]">Direct consumer enquiries are paused in Phase 1.</p>
+                <p className="font-bold text-[#101010]">Direct consumer enquiries are currently paused.</p>
                 <p>
                   AGENT ON DEAL currently operates strictly as a verified Agent-to-Agent (B2B) network. Licensed agents collaborate through verified buyer requirements, tolerance matching, and authorized Deal Rooms with counterparty PII protection.
                 </p>
@@ -512,7 +513,7 @@ export default function PropertyDetailPage() {
                   Register as an Agent
                 </Link>
                 <a
-                  href={`${process.env.NEXT_PUBLIC_BUSINESS_URL || 'http://localhost:3001'}/matches`}
+                  href="/workspace/matches"
                   className={buttonVariants({ variant: 'outline', className: 'w-full justify-center' })}
                 >
                   Open Agent Portal Match Explorer

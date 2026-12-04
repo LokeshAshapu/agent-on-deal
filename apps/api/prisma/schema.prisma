@@ -390,6 +390,26 @@ model User {
   dealsAsMentor           DealCollaboration[]      @relation("DealMentor")
   complaintsFiled         AgentComplaint[]         @relation("ComplaintAuthor")
   complaintsReceived      AgentComplaint[]         @relation("ComplaintTarget")
+  coreAgentProfile               AgentProfile?            @relation("AgentProfileOwner")
+  coreAgentProfilesReviewed      AgentProfile[]           @relation("AgentProfileReviewer")
+  corePropertyInventories        PropertyInventory[]      @relation("CoreInventoryAgent")
+  coreBuyRequirements            CoreRequirement[]        @relation("CoreRequirementAgent")
+  coreMatchesAsInventoryAgent    CoreMatch[]              @relation("CoreMatchInventoryAgent")
+  coreMatchesAsRequirementAgent  CoreMatch[]              @relation("CoreMatchRequirementAgent")
+  coreMatchesRequested           CoreMatch[]              @relation("CoreMatchRequester")
+  coreCollabsAsInventoryAgent    CoreCollaboration[]      @relation("CoreCollabInventoryAgent")
+  coreCollabsAsRequirementAgent  CoreCollaboration[]      @relation("CoreCollabRequirementAgent")
+  disclosureGrantsReceived       DisclosureGrant[]        @relation("DisclosureGrantGrantee")
+  disclosureGrantsIssued         DisclosureGrant[]        @relation("DisclosureGrantGrantor")
+  disclosureAuditEvents          DisclosureAuditEvent[]   @relation("DisclosureAuditActor")
+  coreConversationsOne           CoreConversation[]          @relation("CoreConvParticipantOne")
+  coreConversationsTwo           CoreConversation[]          @relation("CoreConvParticipantTwo")
+  coreConnectionsSent            CoreAgentConnection[]       @relation("CoreConnRequester")
+  coreConnectionsReceived        CoreAgentConnection[]       @relation("CoreConnRecipient")
+  coreMessagesSent               CoreMessage[]               @relation("CoreMsgSender")
+  disclosurePoliciesUpdated      DisclosurePolicy[]          @relation("DisclosurePolicyUpdater")
+  stage3AccessRequestsSent       CoreStage3AccessRequest[]   @relation("CoreStage3Requester")
+  stage3AccessRequestsReceived   CoreStage3AccessRequest[]   @relation("CoreStage3Approver")
 
   @@index([email])
   @@index([status])
@@ -548,6 +568,9 @@ model Organisation {
   vendors               Vendor[]
   channelPartnerRecords ChannelPartner[]         @relation("AgencyChannelPartner")
   serviceProviders      ServiceProvider[]
+  coreAgentProfiles     AgentProfile[]
+  coreInventories       PropertyInventory[]
+  coreRequirements      CoreRequirement[]
 
   @@index([type, verificationStatus])
   @@map("organisations")
@@ -655,6 +678,7 @@ model State {
   cities          City[]
   properties      Property[]
   stampDutyRules  JurisdictionStampDutyRule[]
+  coreInventories PropertyInventory[]
 
   @@unique([countryId, code])
   @@map("states")
@@ -680,6 +704,10 @@ model City {
   branches       Branch[]
   serviceProviders ServiceProvider[]
   buyerRequirements BuyerRequirement[]
+  coreAgentProfiles     AgentProfile[]
+  coreAgentServiceAreas AgentServiceArea[]
+  coreInventories       PropertyInventory[]
+  coreRequirements      CoreRequirement[]
 
   @@index([stateId, name])
   @@map("cities")
@@ -703,6 +731,9 @@ model Locality {
   aliases        LocationAlias[]
   properties     Property[]
   projects       Project[]
+  coreAgentServiceAreas     AgentServiceArea[]
+  coreInventories           PropertyInventory[]
+  coreRequirementLocalities CoreRequirementLocality[]
 
   @@index([cityId, name])
   @@map("localities")
@@ -2424,6 +2455,7 @@ model MatchingPlatformConfig {
   priceTolerancePct              Decimal  @default(15.00) @db.Decimal(5, 2)
   areaTolerancePct               Decimal  @default(20.00) @db.Decimal(5, 2)
   minCompatibilityScore          Int      @default(50)
+  matchExpiryHours               Int      @default(8)
   suggestedPropertyAgentPct      Decimal? @db.Decimal(5, 2)
   suggestedRequirementAgentPct   Decimal? @db.Decimal(5, 2)
   suggestedPlatformFeePct        Decimal? @db.Decimal(5, 2)
@@ -2664,4 +2696,532 @@ model AgentComplaint {
 
   @@index([status, createdAt])
   @@map("agent_complaints")
+}
+
+// =============================================================================
+// CLEAN CORE B2B AGENT-TO-AGENT DOMAIN & THREE-STAGE DISCLOSURE FOUNDATION
+// Additive alongside legacy tables; zero destructive drops during transition.
+// =============================================================================
+
+enum CoreAgentApprovalStatus {
+  PENDING
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+enum CoreInventoryStatus {
+  DRAFT
+  PENDING_REVIEW
+  VERIFIED
+  OPEN_FOR_MATCHING
+  PAUSED
+  SOLD
+  UNAVAILABLE
+  INACTIVE
+  ARCHIVED
+}
+
+enum CoreRequirementStatus {
+  DRAFT
+  OPEN_FOR_MATCHING
+  PAUSED
+  FULFILLED
+  CLOSED
+  INACTIVE
+  ARCHIVED
+}
+
+enum CoreMatchStatus {
+  SUGGESTED
+  REQUESTED
+  STAGE2_ACCEPTED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
+enum DisclosureStage {
+  STAGE_1_DISCOVERY
+  STAGE_2_MATCHED
+  STAGE_3_FULL_DISCLOSURE
+}
+
+enum DisclosurePolicyMode {
+  LOCKED_PENDING_CLIENT_POLICY
+  MUTUAL_CONFIRMATION
+  ADMIN_APPROVAL_REQUIRED
+  DOCUMENT_PROOF_AND_MUTUAL
+}
+
+enum DisclosureAuditEventType {
+  STAGE1_PREVIEW_VIEWED
+  STAGE2_GRANTED
+  STAGE2_DATA_ACCESSED
+  STAGE3_ACCESS_BLOCKED
+  STAGE3_GRANT_BLOCKED
+  STAGE3_POLICY_CHECKED
+  STAGE3_ACCESS_REQUESTED
+  STAGE3_ACCESS_APPROVED
+  STAGE3_ACCESS_REJECTED
+  PRIVATE_DOCUMENT_BLOCKED
+  PRIVATE_DOCUMENT_ACCESSED
+}
+
+enum CoreStage3RequestStatus {
+  PENDING_SELLER_APPROVAL
+  SELLER_APPROVED
+  SELLER_REJECTED
+}
+
+enum CoreCollaborationStatus {
+  ACTIVE
+  PAUSED
+  CLOSED
+  CANCELLED
+}
+
+model AgentProfile {
+  id                          String                  @id @default(uuid()) @db.Uuid
+  userId                      String                  @unique @db.Uuid
+  displayName                 String?
+  bio                         String?
+  avatarUrl                   String?
+  agencyOrganisationId        String?                 @db.Uuid
+  primaryCityId               String?                 @db.Uuid
+  licenseNumber               String?
+  reraRegistrationNumber      String?
+  reraStateCode               String?
+  reraCertificateObjectKey    String?
+  reraCertificateFileName     String?
+  governmentIdObjectKey       String?
+  experienceYears             Int                     @default(0)
+  specialisations             String[]                @default([])
+  languages                   String[]                @default([])
+  verificationStatus          VerificationStatus      @default(UNVERIFIED)
+  approvalStatus              CoreAgentApprovalStatus @default(PENDING)
+  approvalNotes               String?
+  reviewedByUserId            String?                 @db.Uuid
+  reviewedAt                  DateTime?
+  submittedForVerificationAt  DateTime?
+  isNetworkDirectoryVisible   Boolean                 @default(true)
+  showCompanyNamePublicly     Boolean                 @default(true)
+  preferredContactChannel     String                  @default("IN_APP")
+  rankingScore                Float                   @default(0)
+  createdAt                   DateTime                @default(now())
+  updatedAt                   DateTime                @updatedAt
+
+  user               User                @relation("AgentProfileOwner", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy         User?               @relation("AgentProfileReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  agencyOrganisation Organisation?       @relation(fields: [agencyOrganisationId], references: [id], onDelete: SetNull)
+  primaryCity        City?               @relation(fields: [primaryCityId], references: [id], onDelete: SetNull)
+  serviceAreas       AgentServiceArea[]
+  inventories        PropertyInventory[]
+  requirements       CoreRequirement[]
+
+  @@index([approvalStatus, verificationStatus])
+  @@index([primaryCityId, isNetworkDirectoryVisible])
+  @@map("agent_profiles")
+}
+
+model AgentServiceArea {
+  id             String   @id @default(uuid()) @db.Uuid
+  agentProfileId String   @db.Uuid
+  cityId         String   @db.Uuid
+  localityId     String?  @db.Uuid
+  isPrimary      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  agentProfile AgentProfile @relation(fields: [agentProfileId], references: [id], onDelete: Cascade)
+  city         City         @relation(fields: [cityId], references: [id])
+  locality     Locality?    @relation(fields: [localityId], references: [id])
+
+  @@index([agentProfileId, cityId])
+  @@index([cityId, localityId])
+  @@map("agent_service_areas")
+}
+
+model PropertyInventory {
+  id                       String              @id @default(uuid()) @db.Uuid
+  agentUserId              String              @db.Uuid
+  agentProfileId           String?             @db.Uuid
+  organisationId           String?             @db.Uuid
+  legacyPropertyId         String?             @unique @db.Uuid
+  legacyListingId          String?             @unique @db.Uuid
+  title                    String
+  slug                     String              @unique
+  summary                  String
+  category                 PropertyCategory
+  propertyType             PropertyTypeCode
+  purpose                  ListingPurpose
+  status                   CoreInventoryStatus @default(DRAFT)
+  stateId                  String              @db.Uuid
+  cityId                   String              @db.Uuid
+  localityId               String              @db.Uuid
+  approxAreaLabel          String
+  askingPrice              Decimal             @db.Decimal(16, 2)
+  currency                 String              @default("INR")
+  bedrooms                 Int?
+  bathrooms                Int?
+  builtUpAreaSqFt          Decimal?            @db.Decimal(12, 2)
+  carpetAreaSqFt           Decimal?            @db.Decimal(12, 2)
+  plotAreaSqFt             Decimal?            @db.Decimal(12, 2)
+  facing                   FacingDirection?
+  furnishing               FurnishingStatus?
+  possessionTimeline       String?
+  commissionExpectationPct Decimal?            @db.Decimal(5, 2)
+  connectivityHighlights   String[]            @default([])
+  amenitiesJson            Json?
+  isAvailableForMatching   Boolean             @default(true)
+  statusChangedAt          DateTime?
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+  deletedAt                DateTime?
+
+  agent              User                        @relation("CoreInventoryAgent", fields: [agentUserId], references: [id])
+  agentProfile       AgentProfile?               @relation(fields: [agentProfileId], references: [id], onDelete: SetNull)
+  organisation       Organisation?               @relation(fields: [organisationId], references: [id], onDelete: SetNull)
+  state              State                       @relation(fields: [stateId], references: [id])
+  city               City                        @relation(fields: [cityId], references: [id])
+  locality           Locality                    @relation(fields: [localityId], references: [id])
+  confidentialDetail PropertyConfidentialDetail?
+  media              PropertyInventoryMedia[]
+  documents          PropertyInventoryDocument[]
+  matches            CoreMatch[]
+  disclosureEvents   DisclosureAuditEvent[]
+
+  @@index([status, cityId, propertyType])
+  @@index([agentUserId, status])
+  @@map("property_inventories")
+}
+
+model PropertyConfidentialDetail {
+  id                     String                                 @id @default(uuid()) @db.Uuid
+  inventoryId            String                                 @unique @db.Uuid
+  exactAddressLine       String
+  landmark               String?
+  postalCode             String?
+  unitNumberOrPlotCode   String?
+  latitude               Float?
+  longitude              Float?
+  geoPoint               Unsupported("geography(Point, 4326)")?
+  nearbyConnectivityJson Json?
+  sellerReferenceLabel   String?
+  sellerClientName       String?
+  sellerClientPhone      String?
+  sellerClientEmail      String?
+  ownerAuthorizationNote String?
+  createdAt              DateTime                               @default(now())
+  updatedAt              DateTime                               @updatedAt
+
+  inventory PropertyInventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+
+  @@map("property_confidential_details")
+}
+
+model PropertyInventoryMedia {
+  id                 String   @id @default(uuid()) @db.Uuid
+  inventoryId        String   @db.Uuid
+  mediaType          String   @default("IMAGE")
+  objectKey          String
+  url                String
+  caption            String?
+  isRedactedForStage1 Boolean @default(true)
+  sortOrder          Int      @default(0)
+  createdAt          DateTime @default(now())
+
+  inventory PropertyInventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+
+  @@index([inventoryId, sortOrder])
+  @@map("property_inventory_media")
+}
+
+model PropertyInventoryDocument {
+  id             String             @id @default(uuid()) @db.Uuid
+  inventoryId    String             @db.Uuid
+  documentType   String
+  fileName       String
+  objectKey      String
+  contentType    String
+  sizeBytes      Int
+  isStage3Only   Boolean            @default(true)
+  verifiedStatus VerificationStatus @default(PENDING)
+  createdAt      DateTime           @default(now())
+
+  inventory PropertyInventory @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+
+  @@index([inventoryId])
+  @@map("property_inventory_documents")
+}
+
+model CoreRequirement {
+  id                    String                @id @default(uuid()) @db.Uuid
+  agentUserId           String                @db.Uuid
+  agentProfileId        String?               @db.Uuid
+  organisationId        String?               @db.Uuid
+  legacyRequirementId   String?               @unique @db.Uuid
+  title                 String
+  summary               String
+  category              PropertyCategory
+  propertyType          PropertyTypeCode
+  purpose               ListingPurpose
+  status                CoreRequirementStatus @default(OPEN_FOR_MATCHING)
+  cityId                String                @db.Uuid
+  budgetMin             Decimal               @db.Decimal(16, 2)
+  budgetMax             Decimal               @db.Decimal(16, 2)
+  currency              String                @default("INR")
+  minAreaSqFt           Decimal?              @db.Decimal(12, 2)
+  maxAreaSqFt           Decimal?              @db.Decimal(12, 2)
+  minBedrooms           Int?
+  preferredFacing       FacingDirection?
+  furnishingPreference  FurnishingStatus?
+  urgencyLabel          String?
+  additionalPreferences String?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  deletedAt             DateTime?
+
+  agent               User                         @relation("CoreRequirementAgent", fields: [agentUserId], references: [id])
+  agentProfile        AgentProfile?                @relation(fields: [agentProfileId], references: [id], onDelete: SetNull)
+  organisation        Organisation?                @relation(fields: [organisationId], references: [id], onDelete: SetNull)
+  city                City                         @relation(fields: [cityId], references: [id])
+  preferredLocalities CoreRequirementLocality[]
+  confidentialDetail  CoreRequirementConfidential?
+  matches             CoreMatch[]
+  disclosureEvents    DisclosureAuditEvent[]
+
+  @@index([status, cityId, propertyType])
+  @@index([agentUserId, status])
+  @@map("core_requirements")
+}
+
+model CoreRequirementLocality {
+  id            String   @id @default(uuid()) @db.Uuid
+  requirementId String   @db.Uuid
+  localityId    String   @db.Uuid
+  createdAt     DateTime @default(now())
+
+  requirement CoreRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  locality    Locality        @relation(fields: [localityId], references: [id])
+
+  @@unique([requirementId, localityId])
+  @@map("core_requirement_localities")
+}
+
+model CoreRequirementConfidential {
+  id               String   @id @default(uuid()) @db.Uuid
+  requirementId    String   @unique @db.Uuid
+  buyerClientName  String?
+  buyerClientPhone String?
+  buyerClientEmail String?
+  buyerFundingNote String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  requirement CoreRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+
+  @@map("core_requirement_confidential")
+}
+
+model DisclosurePolicy {
+  id                     String               @id @default(uuid()) @db.Uuid
+  policyCode             String               @unique @default("DEFAULT_PLATFORM_POLICY")
+  stage3ApprovedByClient Boolean              @default(false)
+  activeMode             DisclosurePolicyMode @default(LOCKED_PENDING_CLIENT_POLICY)
+  notes                  String?
+  updatedByUserId        String?              @db.Uuid
+  updatedAt              DateTime             @updatedAt
+
+  updatedBy User? @relation("DisclosurePolicyUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("disclosure_policies")
+}
+
+model CoreMatch {
+  id                     String          @id @default(uuid()) @db.Uuid
+  inventoryId            String          @db.Uuid
+  requirementId          String          @db.Uuid
+  inventoryAgentUserId   String          @db.Uuid
+  requirementAgentUserId String          @db.Uuid
+  matchScore             Float           @default(0)
+  matchReasonsJson       Json?
+  status                 CoreMatchStatus @default(SUGGESTED)
+  currentDisclosureStage DisclosureStage @default(STAGE_1_DISCOVERY)
+  requestedByUserId      String?         @db.Uuid
+  requestedAt            DateTime?
+  expiresAt              DateTime?
+  expiredAt              DateTime?
+  cancelledAt            DateTime?
+  acceptedAt             DateTime?
+  declinedAt             DateTime?
+  responseNote           String?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  inventory        PropertyInventory      @relation(fields: [inventoryId], references: [id], onDelete: Cascade)
+  requirement      CoreRequirement        @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  inventoryAgent   User                   @relation("CoreMatchInventoryAgent", fields: [inventoryAgentUserId], references: [id])
+  requirementAgent User                   @relation("CoreMatchRequirementAgent", fields: [requirementAgentUserId], references: [id])
+  requestedBy      User?                  @relation("CoreMatchRequester", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  collaboration    CoreCollaboration?
+  disclosureEvents DisclosureAuditEvent[]
+
+  @@unique([inventoryId, requirementId])
+  @@index([inventoryAgentUserId, status])
+  @@index([requirementAgentUserId, status])
+  @@index([status, expiresAt])
+  @@map("core_matches")
+}
+
+model CoreCollaboration {
+  id                     String                  @id @default(uuid()) @db.Uuid
+  matchId                String                  @unique @db.Uuid
+  inventoryAgentUserId   String                  @db.Uuid
+  requirementAgentUserId String                  @db.Uuid
+  status                 CoreCollaborationStatus @default(ACTIVE)
+  currentDisclosureStage DisclosureStage         @default(STAGE_2_MATCHED)
+  stage3LockedReason     String                  @default("LOCKED_PENDING_APPROVED_CONFIRMATION_POLICY")
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+
+  match            CoreMatch                 @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  inventoryAgent   User                      @relation("CoreCollabInventoryAgent", fields: [inventoryAgentUserId], references: [id])
+  requirementAgent User                      @relation("CoreCollabRequirementAgent", fields: [requirementAgentUserId], references: [id])
+  disclosureGrants DisclosureGrant[]
+  auditEvents      DisclosureAuditEvent[]
+  conversations    CoreConversation[]
+  stage3Requests   CoreStage3AccessRequest[]
+
+  @@index([inventoryAgentUserId, status])
+  @@index([requirementAgentUserId, status])
+  @@map("core_collaborations")
+}
+
+model CoreStage3AccessRequest {
+  id                    String                  @id @default(uuid()) @db.Uuid
+  collaborationId       String                  @db.Uuid
+  requestedByUserId     String                  @db.Uuid
+  approvingAgentUserId  String                  @db.Uuid
+  status                CoreStage3RequestStatus @default(PENDING_SELLER_APPROVAL)
+  requestNote           String?
+  decisionNote          String?
+  policyBlockedSnapshot Boolean                 @default(true)
+  decidedAt             DateTime?
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+
+  collaboration  CoreCollaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+  requestedBy    User              @relation("CoreStage3Requester", fields: [requestedByUserId], references: [id])
+  approvingAgent User              @relation("CoreStage3Approver", fields: [approvingAgentUserId], references: [id])
+
+  @@index([collaborationId, status])
+  @@index([approvingAgentUserId, status])
+  @@map("core_stage3_access_requests")
+}
+
+model DisclosureGrant {
+  id              String          @id @default(uuid()) @db.Uuid
+  collaborationId String          @db.Uuid
+  stage           DisclosureStage
+  grantedToUserId String          @db.Uuid
+  grantedByUserId String?         @db.Uuid
+  isActive        Boolean         @default(true)
+  policySnapshot  String
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime        @default(now())
+
+  collaboration CoreCollaboration @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+  grantedTo     User              @relation("DisclosureGrantGrantee", fields: [grantedToUserId], references: [id])
+  grantedBy     User?             @relation("DisclosureGrantGrantor", fields: [grantedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([collaborationId, grantedToUserId, stage, isActive])
+  @@map("disclosure_grants")
+}
+
+model DisclosureAuditEvent {
+  id              String                   @id @default(uuid()) @db.Uuid
+  actorUserId     String                   @db.Uuid
+  inventoryId     String?                  @db.Uuid
+  requirementId   String?                  @db.Uuid
+  matchId         String?                  @db.Uuid
+  collaborationId String?                  @db.Uuid
+  eventType       DisclosureAuditEventType
+  requestedStage  DisclosureStage
+  effectiveStage  DisclosureStage
+  allowed         Boolean
+  reason          String
+  metadataJson    Json?
+  createdAt       DateTime                 @default(now())
+
+  actor         User               @relation("DisclosureAuditActor", fields: [actorUserId], references: [id])
+  inventory     PropertyInventory? @relation(fields: [inventoryId], references: [id], onDelete: SetNull)
+  requirement   CoreRequirement?   @relation(fields: [requirementId], references: [id], onDelete: SetNull)
+  match         CoreMatch?         @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  collaboration CoreCollaboration? @relation(fields: [collaborationId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([collaborationId, createdAt])
+  @@map("disclosure_audit_events")
+}
+
+enum CoreAgentConnectionStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+model CoreAgentConnection {
+  id              String                    @id @default(uuid()) @db.Uuid
+  requesterUserId String                    @db.Uuid
+  recipientUserId String                    @db.Uuid
+  status          CoreAgentConnectionStatus @default(PENDING)
+  note            String?
+  respondedAt     DateTime?
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  requester     User               @relation("CoreConnRequester", fields: [requesterUserId], references: [id], onDelete: Cascade)
+  recipient     User               @relation("CoreConnRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  conversations CoreConversation[]
+
+  @@unique([requesterUserId, recipientUserId])
+  @@index([recipientUserId, status])
+  @@map("core_agent_connections")
+}
+
+model CoreConversation {
+  id                   String    @id @default(uuid()) @db.Uuid
+  collaborationId      String?   @db.Uuid
+  connectionId         String?   @db.Uuid
+  participantOneUserId String    @db.Uuid
+  participantTwoUserId String    @db.Uuid
+  lastMessageAt        DateTime?
+  createdAt            DateTime  @default(now())
+
+  collaboration  CoreCollaboration?   @relation(fields: [collaborationId], references: [id], onDelete: Cascade)
+  connection     CoreAgentConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  participantOne User                 @relation("CoreConvParticipantOne", fields: [participantOneUserId], references: [id])
+  participantTwo User                 @relation("CoreConvParticipantTwo", fields: [participantTwoUserId], references: [id])
+  messages       CoreMessage[]
+
+  @@index([collaborationId])
+  @@index([connectionId])
+  @@map("core_conversations")
+}
+
+model CoreMessage {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @db.Uuid
+  senderUserId   String   @db.Uuid
+  body           String
+  isRead         Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  conversation CoreConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User             @relation("CoreMsgSender", fields: [senderUserId], references: [id])
+
+  @@index([conversationId, createdAt])
+  @@map("core_messages")
 }

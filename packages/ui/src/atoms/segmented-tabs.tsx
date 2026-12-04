@@ -28,22 +28,22 @@ export function SegmentedTabs<T extends string>({
 }) {
   const activeStyle =
     tone === 'brand'
-      ? 'bg-[#991B1B] text-white border-[#991B1B] shadow-xs'
-      : 'bg-[#101010] text-white border-[#101010] shadow-xs';
+      ? 'bg-[#DC2626] text-white border-[#DC2626]'
+      : 'bg-[#111111] text-white border-[#111111]';
 
   const inactiveStyle =
     variant === 'container'
-      ? 'bg-transparent text-[#525252] border-transparent hover:text-[#101010] hover:bg-[#F7F7F8]'
-      : 'bg-white text-[#101010] border-[#D4D4D8] hover:border-[#101010] hover:bg-[#F7F7F8]';
+      ? 'bg-transparent text-[#525252] border-transparent hover:text-[#101010] hover:bg-[#FAFAFA]'
+      : 'bg-white text-[#262626] border-[#E5E5E5] hover:border-[#A3A3A3] hover:bg-[#FAFAFA]';
 
-  const sizeStyle = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-4 py-2 text-xs sm:text-sm';
+  const sizeStyle = size === 'sm' ? 'px-3.5 py-1.5 text-xs' : 'px-4 py-2 text-xs sm:text-sm';
 
   return (
     <div
       className={cn(
         variant === 'container'
-          ? 'inline-flex flex-wrap items-center gap-1 rounded-lg border border-[#D4D4D8] bg-white p-1'
-          : 'flex flex-wrap items-center gap-2',
+          ? 'inline-flex flex-wrap items-center gap-1 rounded-xl border border-[#E5E5E5] bg-white p-1'
+          : 'flex flex-wrap items-center gap-2.5',
         className,
       )}
     >
@@ -56,7 +56,7 @@ export function SegmentedTabs<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(item.id)}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-md border font-semibold transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]',
+              'inline-flex items-center gap-1.5 rounded-xl border font-semibold transition-colors cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#DC2626]',
               sizeStyle,
               active ? activeStyle : inactiveStyle,
             )}

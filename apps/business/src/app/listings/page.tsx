@@ -96,10 +96,19 @@ export default function BusinessListingsPage() {
 
   const createMut = useMutation({
     mutationFn: async () => {
+      // Coalesce location IDs: if not yet set by async effect, derive from first available option
+      const resolvedStateId = form.stateId || states[0]?.id || '';
+      const resolvedCities = (states.find((s) => s.id === resolvedStateId) || states[0])?.cities || [];
+      const resolvedCityId = form.cityId || resolvedCities[0]?.id || '';
+      const resolvedLocalities = (resolvedCities.find((c) => c.id === resolvedCityId) || resolvedCities[0])?.localities || [];
+      const resolvedLocalityId = form.localityId || resolvedLocalities[0]?.id || '';
       const res = await businessApi.post<PropertySummaryDto>(
         '/properties',
         {
           ...form,
+          stateId: resolvedStateId,
+          cityId: resolvedCityId,
+          localityId: resolvedLocalityId,
           postedByType: activeOrganisationId ? 'AGENCY' : 'AGENT',
           organisationId: activeOrganisationId,
         },

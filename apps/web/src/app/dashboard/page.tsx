@@ -255,7 +255,7 @@ function DashboardInner() {
           </Button>
           {user.organisations.length > 0 && (
             <a
-              href={process.env.NEXT_PUBLIC_BUSINESS_URL || 'http://localhost:3001'}
+              href="/workspace"
               className={buttonVariants({ variant: 'dark', size: 'sm' })}
             >
               <Building className="h-4 w-4" /> Open Business Portal
@@ -288,7 +288,7 @@ function DashboardInner() {
       {!user.emailVerified && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FDE68A] bg-[#FEF3C7] px-4 py-3 text-xs text-[#101010]">
           <span>
-            Your email (<strong>{user.email}</strong>) is pending verification. Verify via 6-digit Email OTP or open Mailpit.
+            Your email (<strong>{user.email}</strong>) is pending verification. Verify via 6-digit Email OTP sent via Nodemailer.
           </span>
           <div className="flex flex-wrap items-center gap-3">
             <button
@@ -298,14 +298,6 @@ function DashboardInner() {
             >
               Verify with Email OTP
             </button>
-            <a
-              href={process.env.NEXT_PUBLIC_MAILPIT_URL || 'http://localhost:8025'}
-              target="_blank"
-              rel="noreferrer"
-              className="font-bold underline"
-            >
-              Open Mailpit
-            </a>
             <Link href="/auth/verify-email" className="font-bold text-[#991B1B] underline">
               Verify Email →
             </Link>

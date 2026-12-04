@@ -2,424 +2,802 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CheckCircle2,
-  EyeOff,
-  GitCompare,
-  Handshake,
-  RefreshCw,
-  ShieldCheck,
-  XCircle,
-} from 'lucide-react';
+import { Building2, Check, GitCompare, Handshake, Lock, Send, X } from 'lucide-react';
 import { formatCurrencyAmount } from '@aod/design-system';
 import {
   Badge,
   Button,
   Card,
   CardContent,
-  CardHeader,
-  CardTitle,
+  EmptyState,
   Input,
+  Label,
   ScoreMeterBar,
-  VarianceDiffList,
+  SegmentedTabs,
+  Select,
+  Skeleton,
+  buttonVariants,
 } from '@aod/ui';
+import { formatEnumLabel, statusBadgeTone } from '@/components/core/status-helpers';
 import { businessApi, useBusinessStore } from '@/lib/store';
 
-interface MatchPartyInfo {
-  id: string;
-  fullName: string;
-  agentOnboardingProfile?: {
-    rankingTier: string;
-    rankingScore: number;
-    track: string;
-    reraVerificationStatus: string;
-    legalEligible: boolean;
-  } | null;
-}
-
-interface AgentMatchItem {
-  id: string;
-  status: string;
-  compatibilityScore: number;
-  priceVariancePct: number;
-  toleranceAppliedPct: number;
-  matchingReasons: string[];
-  differences: string[];
-  requestedByUserId?: string | null;
-  rejectionReason?: string | null;
-  viewerRole: 'PROPERTY_AGENT' | 'REQUIREMENT_AGENT';
-  propertySummary: {
-    enquiryId: string;
-    referenceCode: string;
-    title: string;
-    purpose: string;
-    propertyType: string;
-    price: number;
-    currency: string;
-    cityName: string;
-    localityName: string;
-    builtUpAreaSqFt: number | null;
-    bedrooms: number | null;
-    verificationStatus: string;
-    availability: string;
-    sellerPartyPrivate: { sellerName: string; sellerPhone: string } | null;
-  };
-  requirementSummary: {
-    requirementId: string;
-    referenceCode: string;
-    purpose: string;
-    preferredPropertyTypes: string[];
-    budgetMin: number;
-    budgetMax: number;
-    currency: string;
-    cityName: string;
-    requirementsSummary: string;
-    urgencyLevel: string;
-    verificationStatus: string;
-    availability: string;
-    buyerPartyPrivate: { buyerName: string; buyerPhone: string } | null;
-  };
-  propertyAgent: MatchPartyInfo;
-  requirementAgent: MatchPartyInfo;
-  deal?: { id: string; dealCode: string; stage: string } | null;
-}
-
-interface MatchingConfig {
-  priceTolerancePct: number;
-  areaTolerancePct: number;
-  minCompatibilityScore: number;
-  suggestedPropertyAgentPct: number | null;
-  suggestedRequirementAgentPct: number | null;
-  splitGuidanceNotes?: string | null;
-}
-
-export default function AgentMatchesPage() {
-  const router = useRouter();
-  const user = useBusinessStore((s) => s.user);
+export default function BusinessMatchesPage() {
+  const { user, accessToken } = useBusinessStore();
   const queryClient = useQueryClient();
-  const [statusFilter, setStatusFilter] = React.useState<string>('ALL');
-  const [rejectDrafts, setRejectDrafts] = React.useState<Record<string, string>>({});
-  const [feedback, setFeedback] = React.useState<{ ok?: string; err?: string }>({});
 
-  const { data: config } = useQuery({
-    queryKey: ['b2b-matching-config'],
-    queryFn: async () => (await businessApi.get<MatchingConfig>('/matching/config')).data,
+  const [activeTab, setActiveTab] = React.useState<'DISCOVER' | 'COLLABORATIONS'>('DISCOVER');
+  const [discoverDirection, setDiscoverDirection] = React.useState<'FOR_REQUIREMENT' | 'FOR_INVENTORY'>(
+    'FOR_REQUIREMENT',
+  );
+  const [selectedReqId, setSelectedReqId] = React.useState('');
+  const [selectedInvId, setSelectedInvId] = React.useState('');
+  const [requestNote, setRequestNote] = React.useState('');
+  const [searchPlace, setSearchPlace] = React.useState('');
+  const [propertyTypeFilter, setPropertyTypeFilter] = React.useState('ALL');
+  const [minRatingFilter, setMinRatingFilter] = React.useState('0');
+  const [verifiedOnly, setVerifiedOnly] = React.useState(false);
+  const [sortBy, setSortBy] = React.useState<'NEAREST' | 'SCORE' | 'RATING' | 'PRICE_ASC' | 'PRICE_DESC'>('NEAREST');
+  const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const reqParam = params.get('requirementId');
+    const invParam = params.get('inventoryId');
+    const tabParam = params.get('tab');
+    if (reqParam) {
+      setDiscoverDirection('FOR_REQUIREMENT');
+      setSelectedReqId(reqParam);
+      setActiveTab('DISCOVER');
+    } else if (invParam) {
+      setDiscoverDirection('FOR_INVENTORY');
+      setSelectedInvId(invParam);
+      setActiveTab('DISCOVER');
+    } else if (tabParam === 'collaborations') {
+      setActiveTab('COLLABORATIONS');
+    }
+  }, []);
+
+  const myInventoryQuery = useQuery({
+    queryKey: ['core-inventory-mine', user?.id],
+    enabled: Boolean(user && accessToken),
+    queryFn: async () => (await businessApi.core.inventory.listMine()).data,
   });
 
-  const { data: matches = [], isLoading } = useQuery({
-    queryKey: ['b2b-matches-mine'],
-    queryFn: async () => (await businessApi.get<AgentMatchItem[]>('/matching/mine')).data,
+  const myRequirementsQuery = useQuery({
+    queryKey: ['core-requirements-mine', user?.id],
+    enabled: Boolean(user && accessToken),
+    queryFn: async () => (await businessApi.core.requirements.listMine()).data,
   });
 
-  const runSweepMutation = useMutation({
-    mutationFn: async () => (await businessApi.post<{ createdCount: number; updatedCount: number; priceTolerancePct: number }>('/matching/run')).data,
-    onSuccess: (res) => {
-      setFeedback({
-        ok: `Matching cycle complete (±${res.priceTolerancePct}% tolerance): ${res.createdCount} new matches, ${res.updatedCount} refreshed.`,
-      });
-      queryClient.invalidateQueries({ queryKey: ['b2b-matches-mine'] });
+  React.useEffect(() => {
+    if (!selectedReqId && (myRequirementsQuery.data?.length ?? 0) > 0) {
+      setSelectedReqId(myRequirementsQuery.data?.[0]?.id ?? '');
+    }
+  }, [myRequirementsQuery.data, selectedReqId]);
+
+  React.useEffect(() => {
+    if (!selectedInvId && (myInventoryQuery.data?.length ?? 0) > 0) {
+      setSelectedInvId(myInventoryQuery.data?.[0]?.id ?? '');
+    }
+  }, [myInventoryQuery.data, selectedInvId]);
+
+  const opportunitiesForReqQuery = useQuery({
+    queryKey: ['core-matching-for-req', selectedReqId],
+    enabled: Boolean(user && accessToken && discoverDirection === 'FOR_REQUIREMENT' && selectedReqId),
+    queryFn: async () => (await businessApi.core.matching.forRequirement(selectedReqId)).data,
+  });
+
+  const opportunitiesForInvQuery = useQuery({
+    queryKey: ['core-matching-for-inv', selectedInvId],
+    enabled: Boolean(user && accessToken && discoverDirection === 'FOR_INVENTORY' && selectedInvId),
+    queryFn: async () => (await businessApi.core.matching.forInventory(selectedInvId)).data,
+  });
+
+  const collaborationsQuery = useQuery({
+    queryKey: ['core-collaborations-mine', user?.id],
+    enabled: Boolean(user && accessToken),
+    queryFn: async () => (await businessApi.core.collaborations.listMine()).data,
+  });
+
+  const requestMutation = useMutation({
+    mutationFn: async ({ inventoryId, requirementId }: { inventoryId: string; requirementId: string }) =>
+      (
+        await businessApi.core.matching.requestCollaboration({
+          inventoryId,
+          requirementId,
+          ...(requestNote.trim() ? { note: requestNote.trim() } : {}),
+        })
+      ).data,
+    onSuccess: () => {
+      setErrorMessage(null);
+      setRequestNote('');
+      setStatusMessage(
+        'Collaboration request sent. Partner contact stays locked until acceptance.',
+      );
+      setActiveTab('COLLABORATIONS');
+      void queryClient.invalidateQueries({ queryKey: ['core-collaborations-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-agent-dashboard'] });
     },
-    onError: (err: Error) => setFeedback({ err: err.message }),
+    onError: (err) => {
+      setStatusMessage(null);
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to create collaboration request');
+    },
   });
 
   const respondMutation = useMutation({
-    mutationFn: async (vars: {
-      matchId: string;
-      action: 'REQUEST_COLLABORATION' | 'ACCEPT' | 'REJECT';
-      rejectionReason?: string;
-    }) =>
+    mutationFn: async ({ matchId, decision }: { matchId: string; decision: 'ACCEPT' | 'DECLINE' }) =>
       (
-        await businessApi.post<{
-          match: { id: string; status: string };
-          deal: { id: string; dealCode: string } | null;
-        }>(`/matching/${vars.matchId}/respond`, {
-          action: vars.action,
-          ...(vars.rejectionReason ? { rejectionReason: vars.rejectionReason } : {}),
+        await businessApi.core.collaborations.respondToMatch(matchId, {
+          decision,
+          note: decision === 'ACCEPT' ? 'Accepted for B2B collaboration' : 'Declined match',
         })
       ).data,
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['b2b-matches-mine'] });
-      queryClient.invalidateQueries({ queryKey: ['b2b-deals-mine'] });
-      if (res.deal) {
-        setFeedback({ ok: `Deal Room ${res.deal.dealCode} launched! Opening collaboration workspace...` });
-        router.push(`/deals/${res.deal.id}`);
-      } else {
-        setFeedback({ ok: `Match updated to ${res.match.status}. Counterparty notified.` });
-      }
+      setErrorMessage(null);
+      setStatusMessage(
+        res.match.status === 'STAGE2_ACCEPTED'
+          ? 'Collaboration unlocked: verified partner contact and B2B chat are now enabled.'
+          : 'Match request declined cleanly.',
+      );
+      void queryClient.invalidateQueries({ queryKey: ['core-collaborations-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-agent-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-notifications-unread-summary'] });
     },
-    onError: (err: Error) => setFeedback({ err: err.message }),
+    onError: (err) => {
+      setStatusMessage(null);
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to respond to match');
+    },
   });
 
-  const filtered = matches.filter((m) => statusFilter === 'ALL' || m.status === statusFilter);
+  const cancelMutation = useMutation({
+    mutationFn: async (matchId: string) =>
+      (await businessApi.core.collaborations.cancelMatch(matchId, { reason: 'Cancelled by requesting agent' })).data,
+    onSuccess: () => {
+      setErrorMessage(null);
+      setStatusMessage('Pending collaboration request cancelled.');
+      void queryClient.invalidateQueries({ queryKey: ['core-collaborations-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-agent-dashboard'] });
+    },
+    onError: (err) => {
+      setStatusMessage(null);
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to cancel match request');
+    },
+  });
 
-  const badgeToneForMatch = (status: string): 'info' | 'warning' | 'success' | 'red' | 'dark' => {
-    if (status === 'ACCEPTED') return 'success';
-    if (status === 'COLLABORATION_REQUESTED') return 'warning';
-    if (status === 'REJECTED' || status === 'EXPIRED') return 'red';
-    return 'info';
-  };
+  const rawReqOpps = opportunitiesForReqQuery.data ?? [];
+  const rawInvOpps = opportunitiesForInvQuery.data ?? [];
+
+  const reqOpps = React.useMemo(() => {
+    const q = searchPlace.trim().toLowerCase();
+    const minR = Number(minRatingFilter) || 0;
+    const filtered = rawReqOpps.filter((opp) => {
+      if (propertyTypeFilter !== 'ALL' && opp.inventoryStage1.propertyType !== propertyTypeFilter) return false;
+      if (verifiedOnly && opp.agentPreview?.verificationStatus !== 'VERIFIED') return false;
+      if (minR > 0 && (opp.agentPreview?.averageRating ?? 0) < minR) return false;
+      if (q) {
+        const hay = `${opp.inventoryStage1.title} ${opp.inventoryStage1.summary} ${opp.inventoryStage1.approxAreaLabel} ${opp.inventoryStage1.propertyType} ${opp.agentPreview?.fullName ?? ''} ${opp.agentPreview?.generalServiceLocation ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'NEAREST') {
+        const da = a.distanceKm ?? Number.POSITIVE_INFINITY;
+        const db = b.distanceKm ?? Number.POSITIVE_INFINITY;
+        if (da !== db) return da - db;
+        return b.matchScore - a.matchScore;
+      }
+      if (sortBy === 'RATING') {
+        const ra = a.agentPreview?.averageRating ?? -1;
+        const rb = b.agentPreview?.averageRating ?? -1;
+        if (ra !== rb) return rb - ra;
+        return b.matchScore - a.matchScore;
+      }
+      if (sortBy === 'PRICE_ASC') return Number(a.inventoryStage1.askingPrice) - Number(b.inventoryStage1.askingPrice);
+      if (sortBy === 'PRICE_DESC') return Number(b.inventoryStage1.askingPrice) - Number(a.inventoryStage1.askingPrice);
+      return b.matchScore - a.matchScore;
+    });
+  }, [rawReqOpps, searchPlace, propertyTypeFilter, minRatingFilter, verifiedOnly, sortBy]);
+
+  const invOpps = React.useMemo(() => {
+    const q = searchPlace.trim().toLowerCase();
+    const minR = Number(minRatingFilter) || 0;
+    const filtered = rawInvOpps.filter((opp) => {
+      if (propertyTypeFilter !== 'ALL' && opp.requirementStage1.propertyType !== propertyTypeFilter) return false;
+      if (verifiedOnly && opp.agentPreview?.verificationStatus !== 'VERIFIED') return false;
+      if (minR > 0 && (opp.agentPreview?.averageRating ?? 0) < minR) return false;
+      if (q) {
+        const locs = opp.requirementStage1.preferredLocalities.map((l) => l.name).join(' ');
+        const hay = `${opp.requirementStage1.title} ${opp.requirementStage1.summary} ${opp.requirementStage1.city?.name ?? ''} ${locs} ${opp.requirementStage1.propertyType} ${opp.agentPreview?.fullName ?? ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'NEAREST') {
+        const da = a.distanceKm ?? Number.POSITIVE_INFINITY;
+        const db = b.distanceKm ?? Number.POSITIVE_INFINITY;
+        if (da !== db) return da - db;
+        return b.matchScore - a.matchScore;
+      }
+      if (sortBy === 'RATING') {
+        const ra = a.agentPreview?.averageRating ?? -1;
+        const rb = b.agentPreview?.averageRating ?? -1;
+        if (ra !== rb) return rb - ra;
+        return b.matchScore - a.matchScore;
+      }
+      if (sortBy === 'PRICE_ASC') return Number(a.requirementStage1.budgetMax) - Number(b.requirementStage1.budgetMax);
+      if (sortBy === 'PRICE_DESC') return Number(b.requirementStage1.budgetMax) - Number(a.requirementStage1.budgetMax);
+      return b.matchScore - a.matchScore;
+    });
+  }, [rawInvOpps, searchPlace, propertyTypeFilter, minRatingFilter, verifiedOnly, sortBy]);
+
+  const matchRows = collaborationsQuery.data?.matches ?? [];
+  const awaitingCount = matchRows.filter((m) => m.awaitingMyResponse).length;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#101010] flex items-center gap-2">
-            <GitCompare className="h-6 w-6 text-[#DC2626]" aria-hidden="true" /> Agent-to-Agent Match Explorer
-          </h1>
-          <p className="mt-1 text-sm text-[#525252]">
-            System pairs verified property enquiries with compatible buyer requirements using admin-configured price tolerance (±
-            {config?.priceTolerancePct ?? 15}%).
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
+            Workspace / Intelligent B2B Property Matching
+          </p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Agent Matches & Collaborations</h1>
+          <p className="mt-1 text-xs text-[#525252]">
+            Discovery shows anonymized commercial compatibility. Accepting a match unlocks partner contact;
+            confidential property details remain protected until approved.
           </p>
         </div>
-
-        <Button
-          variant="primary"
-          onClick={() => runSweepMutation.mutate()}
-          loading={runSweepMutation.isPending}
-          className="inline-flex items-center gap-2"
-        >
-          <RefreshCw className="h-4 w-4" aria-hidden="true" /> Run Match Discovery
-        </Button>
+        <SegmentedTabs
+          value={activeTab}
+          onChange={(v) => setActiveTab(v as 'DISCOVER' | 'COLLABORATIONS')}
+          items={[
+            { id: 'DISCOVER', label: 'Opportunity Discovery' },
+            { id: 'COLLABORATIONS', label: `Collaborations (${matchRows.length})` },
+          ]}
+        />
       </div>
 
-      {/* Counterparty Privacy Guarantee */}
-      <div className="rounded-xl border border-[#E5E5E5] bg-white p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2.5 text-[#101010] font-semibold">
-          <EyeOff className="h-4 w-4 text-[#991B1B] shrink-0" aria-hidden="true" />
-          <span>
-            Strict PII Masking Active: Seller and buyer direct phone/names remain private to their originating agent. Counterparties inspect compatibility parameters before opening a Deal Room.
-          </span>
+      {statusMessage ? (
+        <div className="mb-4 rounded-lg border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-xs text-[#15803D]" role="status">
+          {statusMessage}
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {['ALL', 'SUGGESTED', 'COLLABORATION_REQUESTED', 'ACCEPTED', 'REJECTED'].map((st) => (
-            <Button
-              key={st}
-              size="sm"
-              variant={statusFilter === st ? 'primary' : 'outline'}
-              onClick={() => setStatusFilter(st)}
-            >
-              {st.replace(/_/g, ' ')}
-            </Button>
-          ))}
-        </div>
-      </div>
+      ) : null}
 
-      {feedback.ok && (
-        <div role="status" className="rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] px-4 py-3 text-xs font-bold text-[#14532D]">
-          {feedback.ok}
+      {errorMessage ? (
+        <div className="mb-4 rounded-lg border border-[#FECACA] bg-[#FEE2E2] p-3 text-xs text-[#991B1B]" role="alert">
+          {errorMessage}
         </div>
-      )}
-      {feedback.err && (
-        <div role="alert" className="rounded-lg border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-xs font-bold text-[#991B1B]">
-          {feedback.err}
-        </div>
-      )}
+      ) : null}
 
-      {isLoading ? (
-        <Card>
-          <CardContent className="p-6 text-sm text-[#525252]">Loading your Agent-to-Agent compatibility matches...</CardContent>
-        </Card>
-      ) : filtered.length === 0 ? (
-        <Card>
-          <CardContent className="p-8 text-center space-y-3">
-            <p className="text-sm font-bold text-[#101010]">No matches found in this status filter yet.</p>
-            <p className="text-xs text-[#525252]">
-              Ensure you have Super Admin-verified Property Enquiries or Buyer Requirements open for matching, or trigger Run Match Discovery above.
-            </p>
-          </CardContent>
-        </Card>
+      {activeTab === 'DISCOVER' ? (
+        <div className="space-y-6">
+          <Card>
+            <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5 sm:items-end">
+              <div className="lg:col-span-2">
+                <Label htmlFor="match-search-place">Search Property or Place</Label>
+                <Input
+                  id="match-search-place"
+                  value={searchPlace}
+                  onChange={(e) => setSearchPlace(e.target.value)}
+                  placeholder="Search apartments, villas, Indiranagar, Mumbai..."
+                />
+              </div>
+              <div>
+                <Label htmlFor="match-type-filter">Property Type</Label>
+                <Select
+                  id="match-type-filter"
+                  value={propertyTypeFilter}
+                  onChange={(e) => setPropertyTypeFilter(e.target.value)}
+                >
+                  <option value="ALL">All Types</option>
+                  <option value="APARTMENT">Apartment</option>
+                  <option value="VILLA">Villa</option>
+                  <option value="INDEPENDENT_HOUSE">Independent House</option>
+                  <option value="PLOT">Plot / Land</option>
+                  <option value="OFFICE_SPACE">Office Space</option>
+                  <option value="COMMERCIAL">Commercial</option>
+                  <option value="SHOP">Shop</option>
+                  <option value="WAREHOUSE">Warehouse</option>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="match-rating-filter">Agent Rating</Label>
+                <Select
+                  id="match-rating-filter"
+                  value={minRatingFilter}
+                  onChange={(e) => setMinRatingFilter(e.target.value)}
+                >
+                  <option value="0">Any Rating</option>
+                  <option value="4.5">4.5+ ★</option>
+                  <option value="4">4.0+ ★</option>
+                  <option value="3">3.0+ ★</option>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="match-sort-by">Sort Results</Label>
+                <Select
+                  id="match-sort-by"
+                  value={sortBy}
+                  onChange={(e) =>
+                    setSortBy(e.target.value as 'NEAREST' | 'SCORE' | 'RATING' | 'PRICE_ASC' | 'PRICE_DESC')
+                  }
+                >
+                  <option value="NEAREST">Nearest First</option>
+                  <option value="SCORE">Highest Match Score</option>
+                  <option value="RATING">Highest Rated Agent</option>
+                  <option value="PRICE_ASC">Price: Low to High</option>
+                  <option value="PRICE_DESC">Price: High to Low</option>
+                </Select>
+              </div>
+              <div className="sm:col-span-2 lg:col-span-5 flex items-center gap-2 pt-1">
+                <input
+                  id="match-verified-only"
+                  type="checkbox"
+                  checked={verifiedOnly}
+                  onChange={(e) => setVerifiedOnly(e.target.checked)}
+                  className="h-4 w-4 rounded border-[#D4D4D4] accent-[#DC2626]"
+                />
+                <label htmlFor="match-verified-only" className="text-xs font-medium text-[#262626]">
+                  Verified Agents Only
+                </label>
+              </div>
+            </CardContent>
+          </Card>
+
+          {discoverDirection === 'FOR_REQUIREMENT' ? (
+            !selectedReqId ? (
+              <EmptyState
+                icon={<GitCompare className="h-8 w-8 text-[#991B1B]" />}
+                title="Create or Select a Buyer Requirement"
+                description="Once you have an active requirement, compatible Clean Core inventory appears here with match explanations."
+                action={
+                  <Link href="/requirements">
+                    <Button size="sm">Open Buyer Requirements</Button>
+                  </Link>
+                }
+              />
+            ) : opportunitiesForReqQuery.isLoading ? (
+              <Skeleton className="h-44 w-full" />
+            ) : reqOpps.length === 0 ? (
+              <EmptyState
+                title="No Matches Found Yet"
+                description="No open partner inventory matches this requirement's city, budget band, and purpose right now."
+              />
+            ) : (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-xs font-semibold text-[#14532D]">
+                  You have found <strong>{reqOpps.length}</strong> matching{' '}
+                  {reqOpps.length === 1 ? 'agent' : 'agents'}. Connect with them to discuss opportunities.
+                </div>
+                {reqOpps.map((opp) => (
+                  <Card key={opp.inventoryStage1.id}>
+                    <CardContent className="space-y-3 p-5">
+                      {opp.agentPreview ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E6E6E6] bg-[#FAFAFA] p-3">
+                          <div className="flex items-center gap-3">
+                            {opp.agentPreview.avatarUrl ? (
+                              <img
+                                src={opp.agentPreview.avatarUrl}
+                                alt={opp.agentPreview.fullName}
+                                className="h-9 w-9 rounded-full object-cover border border-[#E5E5E5]"
+                              />
+                            ) : (
+                              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#181818] text-xs font-bold text-white">
+                                {opp.agentPreview.fullName.slice(0, 2).toUpperCase()}
+                              </div>
+                            )}
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs font-bold text-[#181818]">
+                                  {opp.agentPreview.fullName}
+                                </span>
+                                <Badge tone="success">
+                                  {formatEnumLabel(opp.agentPreview.verificationStatus)}
+                                </Badge>
+                                {opp.distanceKm != null ? (
+                                  <Badge tone="neutral">
+                                    {opp.distanceKm === 0 ? 'Same Locality' : `~${opp.distanceKm} km away`}
+                                  </Badge>
+                                ) : null}
+                              </div>
+                              <p className="text-[11px] text-[#525252]">
+                                {opp.agentPreview.generalServiceLocation}
+                                {opp.agentPreview.experienceYears > 0
+                                  ? ` · ${opp.agentPreview.experienceYears} yrs exp`
+                                  : ''}
+                                {opp.agentPreview.averageRating != null
+                                  ? ` · ★ ${opp.agentPreview.averageRating}`
+                                  : ''}
+                                {` · ${opp.agentPreview.verifiedCompletedDealsCount} verified deal(s)`}
+                              </p>
+                            </div>
+                          </div>
+                          <Badge tone="dark">Partner Preview</Badge>
+                        </div>
+                      ) : null}
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                          {opp.inventoryStage1.media?.[0]?.url ? (
+                            <img
+                              src={opp.inventoryStage1.media[0].url}
+                              alt={opp.inventoryStage1.media[0].caption || opp.inventoryStage1.title}
+                              className="h-20 w-24 shrink-0 rounded-xl border border-[#E6E6E6] object-cover bg-[#F7F7F8]"
+                            />
+                          ) : (
+                            <div className="flex h-20 w-24 shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#D4D4D4] bg-[#F7F7F8] text-[#737373]">
+                              <Building2 className="h-6 w-6" />
+                              <span className="mt-1 text-[10px] font-medium">Mandate</span>
+                            </div>
+                          )}
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h2 className="text-base font-bold text-[#181818]">
+                                {opp.inventoryStage1.title}
+                              </h2>
+                              {(() => {
+                                const existing = matchRows.find(
+                                  (m) => m.inventory.id === opp.inventoryStage1.id && m.requirement.id === selectedReqId,
+                                );
+                                if (existing?.collaboration?.currentDisclosureStage === 'STAGE_3_FULL_DISCLOSURE') {
+                                  return <Badge tone="success">Full Details Unlocked</Badge>;
+                                }
+                                if (existing?.status === 'STAGE2_ACCEPTED' || existing?.collaboration) {
+                                  return <Badge tone="success">Partner Connected</Badge>;
+                                }
+                                if (existing?.status === 'REQUESTED') {
+                                  return <Badge tone="warning">Request Sent (Pending)</Badge>;
+                                }
+                                return <Badge tone="warning">Match Found</Badge>;
+                              })()}
+                            </div>
+                            <p className="text-xs text-[#616161]">
+                              {opp.inventoryStage1.approxAreaLabel} ·{' '}
+                              {formatEnumLabel(opp.inventoryStage1.propertyType)} ·{' '}
+                              {formatEnumLabel(opp.inventoryStage1.purpose)}
+                            </p>
+                            <p className="text-xs text-[#616161]">{opp.inventoryStage1.summary}</p>
+                          </div>
+                        </div>
+                        <div className="w-48 space-y-2 text-right">
+                          <p className="text-base font-bold text-[#181818]">
+                            {formatCurrencyAmount(
+                              opp.inventoryStage1.askingPrice,
+                              opp.inventoryStage1.currency,
+                            )}
+                          </p>
+                          <ScoreMeterBar label="Compatibility" score={opp.matchScore} />
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {opp.matchReasons.map((reason) => (
+                          <Badge key={reason} tone="success">
+                            {reason}
+                          </Badge>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E6E6E6] pt-3 text-xs">
+                        <span className="inline-flex items-center gap-1.5 text-[#616161]">
+                          <Lock className="h-3.5 w-3.5 text-[#991B1B]" /> Exact address, unit, GPS &amp; seller details
+                          remain protected until approved.
+                        </span>
+                        {(() => {
+                          const existing = matchRows.find(
+                            (m) => m.inventory.id === opp.inventoryStage1.id && m.requirement.id === selectedReqId,
+                          );
+                          if (existing?.collaboration) {
+                            return (
+                              <Link
+                                href={`/collaborations/${existing.collaboration.id}`}
+                                className={buttonVariants({ size: 'sm', variant: 'primary' })}
+                              >
+                                Request / View Full Details
+                              </Link>
+                            );
+                          }
+                          if (existing?.status === 'REQUESTED') {
+                            return (
+                              <div className="flex items-center gap-2">
+                                <Badge tone="warning">Request Sent (Pending)</Badge>
+                                <Button size="sm" variant="outline" onClick={() => setActiveTab('COLLABORATIONS')}>
+                                  View Request
+                                </Button>
+                              </div>
+                            );
+                          }
+                          return (
+                            <Button
+                              size="sm"
+                              disabled={requestMutation.isPending}
+                              onClick={() =>
+                                requestMutation.mutate({
+                                  inventoryId: opp.inventoryStage1.id,
+                                  requirementId: selectedReqId,
+                                })
+                              }
+                            >
+                              <Send className="mr-1.5 h-3.5 w-3.5" /> Request Full Details &amp; Collaborate
+                            </Button>
+                          );
+                        })()}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )
+          ) : !selectedInvId ? (
+            <EmptyState
+              icon={<GitCompare className="h-8 w-8 text-[#991B1B]" />}
+              title="Create or Select Sell Inventory"
+              description="Publish an approved Clean Core property mandate to discover matching buyer briefs."
+              action={
+                <Link href="/inventory">
+                  <Button size="sm">Open Sell Inventory</Button>
+                </Link>
+              }
+            />
+          ) : opportunitiesForInvQuery.isLoading ? (
+            <Skeleton className="h-44 w-full" />
+          ) : invOpps.length === 0 ? (
+            <EmptyState
+              title="No Matching Buyer Briefs Found Yet"
+              description="No open partner buyer requirements match this mandate yet."
+            />
+          ) : (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-[#BBF7D0] bg-[#ECFDF5] p-3 text-xs font-semibold text-[#14532D]">
+                You have found <strong>{invOpps.length}</strong> matching{' '}
+                {invOpps.length === 1 ? 'agent' : 'agents'}. Connect with them to discuss opportunities.
+              </div>
+              {invOpps.map((opp) => (
+                <Card key={opp.requirementStage1.id}>
+                  <CardContent className="space-y-3 p-5">
+                    {opp.agentPreview ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#E6E6E6] bg-[#FAFAFA] p-3">
+                        <div className="flex items-center gap-3">
+                          {opp.agentPreview.avatarUrl ? (
+                            <img
+                              src={opp.agentPreview.avatarUrl}
+                              alt={opp.agentPreview.fullName}
+                              className="h-9 w-9 rounded-full object-cover border border-[#E5E5E5]"
+                            />
+                          ) : (
+                            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#181818] text-xs font-bold text-white">
+                              {opp.agentPreview.fullName.slice(0, 2).toUpperCase()}
+                            </div>
+                          )}
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-bold text-[#181818]">
+                                {opp.agentPreview.fullName}
+                              </span>
+                              <Badge tone="success">
+                                {formatEnumLabel(opp.agentPreview.verificationStatus)}
+                              </Badge>
+                              {opp.distanceKm != null ? (
+                                <Badge tone="neutral">
+                                  {opp.distanceKm === 0 ? 'Same Locality' : `~${opp.distanceKm} km away`}
+                                </Badge>
+                              ) : null}
+                            </div>
+                            <p className="text-[11px] text-[#525252]">
+                              {opp.agentPreview.generalServiceLocation}
+                              {opp.agentPreview.averageRating != null
+                                ? ` · ★ ${opp.agentPreview.averageRating}`
+                                : ''}
+                              {` · ${opp.agentPreview.verifiedCompletedDealsCount} verified deal(s)`}
+                            </p>
+                          </div>
+                        </div>
+                        <Badge tone="dark">Partner Preview</Badge>
+                      </div>
+                    ) : null}
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-base font-bold text-[#181818]">
+                            {opp.requirementStage1.title}
+                          </h2>
+                          <Badge tone="warning">Discovery · Buyer &amp; Agent Protected</Badge>
+                        </div>
+                        <p className="text-xs text-[#616161]">
+                          {opp.requirementStage1.city?.name || 'City'} ·{' '}
+                          {opp.requirementStage1.preferredLocalities.map((l) => l.name).join(', ')}
+                        </p>
+                        <p className="text-xs text-[#616161]">{opp.requirementStage1.summary}</p>
+                      </div>
+                      <div className="w-52 space-y-2 text-right">
+                        <p className="text-sm font-bold text-[#181818]">
+                          {formatCurrencyAmount(
+                            opp.requirementStage1.budgetMin,
+                            opp.requirementStage1.currency,
+                          )}{' '}
+                          –{' '}
+                          {formatCurrencyAmount(
+                            opp.requirementStage1.budgetMax,
+                            opp.requirementStage1.currency,
+                          )}
+                        </p>
+                        <ScoreMeterBar label="Compatibility" score={opp.matchScore} />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {opp.matchReasons.map((reason) => (
+                        <Badge key={reason} tone="success">
+                          {reason}
+                        </Badge>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E6E6E6] pt-3 text-xs">
+                      <span className="inline-flex items-center gap-1.5 text-[#616161]">
+                        <Lock className="h-3.5 w-3.5 text-[#991B1B]" /> End-buyer identity never disclosed.
+                      </span>
+                      <Button
+                        size="sm"
+                        disabled={requestMutation.isPending}
+                        onClick={() =>
+                          requestMutation.mutate({
+                            inventoryId: selectedInvId,
+                            requirementId: opp.requirementStage1.id,
+                          })
+                        }
+                      >
+                        <Send className="mr-1.5 h-3.5 w-3.5" /> Propose Mandate Match
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         <div className="space-y-4">
-          {filtered.map((match) => {
-            const isRequester = match.requestedByUserId === user?.id;
-            const counterparty = match.viewerRole === 'PROPERTY_AGENT' ? match.requirementAgent : match.propertyAgent;
-            const counterpartyRoleLabel =
-              match.viewerRole === 'PROPERTY_AGENT' ? 'Requirement Agent' : 'Property Agent';
+          {awaitingCount > 0 ? (
+            <div className="rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-3 text-xs text-[#92400E]">
+              You have <strong>{awaitingCount}</strong> incoming collaboration request(s) awaiting your decision.
+            </div>
+          ) : null}
 
-            return (
-              <Card key={match.id} className="overflow-hidden">
-                <CardHeader className="border-b border-[#E5E5E5] bg-[#F7F7F8]/80 pb-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone={badgeToneForMatch(match.status)}>{match.status.replace(/_/g, ' ')}</Badge>
-                        <Badge tone="dark">You are {match.viewerRole === 'PROPERTY_AGENT' ? 'Property Agent' : 'Requirement Agent'}</Badge>
-                        <Badge tone="neutral">Tolerance Applied: ±{match.toleranceAppliedPct}%</Badge>
-                      </div>
-                      <CardTitle className="text-base font-extrabold text-[#101010]">
-                        {match.propertySummary.title} ({match.propertySummary.referenceCode}) ↔ Buyer Req {match.requirementSummary.referenceCode}
-                      </CardTitle>
-                    </div>
-
-                    <div className="min-w-[190px]">
-                      <ScoreMeterBar label={`Compatibility (${match.compatibilityScore}%)`} score={match.compatibilityScore} />
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent className="p-5 space-y-4">
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 text-xs">
-                    {/* Property Side */}
-                    <div className="rounded-xl border border-[#E5E5E5] p-3.5 space-y-1.5 bg-white">
-                      <p className="font-bold uppercase tracking-wider text-[10px] text-[#525252]">Property Mandate</p>
-                      <p className="text-sm font-extrabold text-[#101010]">
-                        {formatCurrencyAmount(match.propertySummary.price, match.propertySummary.currency)}
-                      </p>
-                      <p className="text-[#525252]">
-                        {match.propertySummary.purpose} • {match.propertySummary.propertyType} • {match.propertySummary.localityName},{' '}
-                        {match.propertySummary.cityName}
-                      </p>
-                      {match.propertySummary.builtUpAreaSqFt && (
-                        <p className="text-[#525252]">{match.propertySummary.builtUpAreaSqFt} sq.ft • {match.propertySummary.bedrooms ?? '-'} BHK</p>
-                      )}
-                      {match.propertySummary.sellerPartyPrivate ? (
-                        <p className="pt-1 font-semibold text-[#14532D]">
-                          Your Seller: {match.propertySummary.sellerPartyPrivate.sellerName} ({match.propertySummary.sellerPartyPrivate.sellerPhone})
-                        </p>
+          {collaborationsQuery.isLoading ? (
+            <Skeleton className="h-44 w-full" />
+          ) : matchRows.length === 0 ? (
+            <EmptyState
+              icon={<Handshake className="h-8 w-8 text-[#991B1B]" />}
+              title="No Match Requests or Collaborations Yet"
+              description="Discover compatible opportunities and initiate an agent-to-agent collaboration request."
+              action={
+                <Button size="sm" onClick={() => setActiveTab('DISCOVER')}>
+                  Discover Opportunities
+                </Button>
+              }
+            />
+          ) : (
+            matchRows.map((m) => {
+              const isInventoryUnavailable =
+                m.inventory.status !== 'OPEN_FOR_MATCHING' && m.inventory.status !== 'VERIFIED';
+              return (
+              <Card key={m.id}>
+                <CardContent className="space-y-3 p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                      {m.inventory.media?.[0]?.url ? (
+                        <img
+                          src={m.inventory.media[0].url}
+                          alt={m.inventory.media[0].caption || m.inventory.title}
+                          className="h-20 w-24 shrink-0 rounded-xl border border-[#E6E6E6] object-cover bg-[#F7F7F8]"
+                        />
                       ) : (
-                        <p className="pt-1 font-semibold text-[#78350F] flex items-center gap-1">
-                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> Seller direct contact masked from counterparty
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Buyer Requirement Side */}
-                    <div className="rounded-xl border border-[#E5E5E5] p-3.5 space-y-1.5 bg-white">
-                      <p className="font-bold uppercase tracking-wider text-[10px] text-[#525252]">Buyer / Tenant Target</p>
-                      <p className="text-sm font-extrabold text-[#101010]">
-                        {formatCurrencyAmount(match.requirementSummary.budgetMin, match.requirementSummary.currency)} –{' '}
-                        {formatCurrencyAmount(match.requirementSummary.budgetMax, match.requirementSummary.currency)}
-                      </p>
-                      <p className="text-[#525252]">
-                        {match.requirementSummary.purpose} • Urgency: {match.requirementSummary.urgencyLevel} • {match.requirementSummary.cityName}
-                      </p>
-                      <p className="text-[#525252] line-clamp-2">{match.requirementSummary.requirementsSummary}</p>
-                      {match.requirementSummary.buyerPartyPrivate ? (
-                        <p className="pt-1 font-semibold text-[#14532D]">
-                          Your Client: {match.requirementSummary.buyerPartyPrivate.buyerName} ({match.requirementSummary.buyerPartyPrivate.buyerPhone})
-                        </p>
-                      ) : (
-                        <p className="pt-1 font-semibold text-[#78350F] flex items-center gap-1">
-                          <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> Buyer direct contact masked from counterparty
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Counterparty Agent Profile */}
-                    <div className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 space-y-1.5">
-                      <p className="font-bold uppercase tracking-wider text-[10px] text-[#525252]">Counterparty ({counterpartyRoleLabel})</p>
-                      <p className="text-sm font-extrabold text-[#101010]">{counterparty.fullName}</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        <Badge tone="dark">{counterparty.agentOnboardingProfile?.rankingTier || 'BRONZE'} Tier</Badge>
-                        <Badge tone={counterparty.agentOnboardingProfile?.legalEligible ? 'success' : 'warning'}>
-                          RERA: {counterparty.agentOnboardingProfile?.reraVerificationStatus || 'PENDING'}
-                        </Badge>
-                      </div>
-                      <p className="text-[#525252] pt-1">
-                        Price Variance: <span className="font-bold text-[#101010]">{match.priceVariancePct}%</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  <VarianceDiffList matchingReasons={match.matchingReasons} differences={match.differences} />
-
-                  {/* Action Footer */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E5E5] pt-4">
-                    {match.status === 'ACCEPTED' && match.deal ? (
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#14532D]">
-                          <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-                          Deal Room Active ({match.deal.dealCode} • {match.deal.stage})
-                        </span>
-                        <Link
-                          href={`/deals/${match.deal.id}`}
-                          className="inline-flex items-center gap-1.5 rounded-md bg-[#991B1B] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#7F1D1D]"
-                        >
-                          <Handshake className="h-4 w-4" aria-hidden="true" /> Enter Deal Room
-                        </Link>
-                      </div>
-                    ) : match.status === 'SUGGESTED' ? (
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          loading={respondMutation.isPending}
-                          onClick={() => respondMutation.mutate({ matchId: match.id, action: 'REQUEST_COLLABORATION' })}
-                        >
-                          <Handshake className="h-3.5 w-3.5" aria-hidden="true" /> Request Collaboration
-                        </Button>
-                        <div className="flex items-center gap-1.5">
-                          <Input
-                            placeholder="Optional rejection reason"
-                            value={rejectDrafts[match.id] || ''}
-                            onChange={(e) => setRejectDrafts((p) => ({ ...p, [match.id]: e.target.value }))}
-                            className="h-8 text-xs max-w-[210px]"
-                          />
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            loading={respondMutation.isPending}
-                            onClick={() =>
-                              respondMutation.mutate({
-                                matchId: match.id,
-                                action: 'REJECT',
-                                rejectionReason: rejectDrafts[match.id] || 'Requirement mismatch',
-                              })
-                            }
-                          >
-                            <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> Decline
-                          </Button>
+                        <div className="flex h-20 w-24 shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#D4D4D4] bg-[#F7F7F8] text-[#737373]">
+                          <Building2 className="h-6 w-6" />
+                          <span className="mt-1 text-[10px] font-medium">Mandate</span>
                         </div>
-                      </div>
-                    ) : match.status === 'COLLABORATION_REQUESTED' ? (
-                      isRequester ? (
-                        <p className="text-xs font-semibold text-[#78350F]">
-                          Collaboration request sent. Waiting for counterparty agent acceptance to unlock Deal Room.
-                        </p>
-                      ) : (
+                      )}
+                      <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            loading={respondMutation.isPending}
-                            onClick={() => respondMutation.mutate({ matchId: match.id, action: 'ACCEPT' })}
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> Accept Collaboration &amp; Open Deal Room
-                          </Button>
-                          <Input
-                            placeholder="Rejection reason (if declining)"
-                            value={rejectDrafts[match.id] || ''}
-                            onChange={(e) => setRejectDrafts((p) => ({ ...p, [match.id]: e.target.value }))}
-                            className="h-8 text-xs max-w-[210px]"
-                          />
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            loading={respondMutation.isPending}
-                            onClick={() =>
-                              respondMutation.mutate({
-                                matchId: match.id,
-                                action: 'REJECT',
-                                rejectionReason: rejectDrafts[match.id] || 'Client timeline unavailable',
-                              })
-                            }
-                          >
-                            Decline
-                          </Button>
+                          <Badge tone={statusBadgeTone(m.status)}>{formatEnumLabel(m.status)}</Badge>
+                          {isInventoryUnavailable ? (
+                            <Badge tone="warning">Property {formatEnumLabel(m.inventory.status)}</Badge>
+                          ) : (
+                            <Badge tone="neutral">
+                              {m.collaboration?.currentDisclosureStage === 'STAGE_3_FULL_DISCLOSURE'
+                                ? 'Full Details Unlocked'
+                                : m.status === 'STAGE2_ACCEPTED'
+                                  ? 'Partner Connected'
+                                  : 'Awaiting Acceptance'}
+                            </Badge>
+                          )}
+                          <Badge tone="neutral">Score {m.matchScore}%</Badge>
+                          {m.awaitingMyResponse && !isInventoryUnavailable ? (
+                            <Badge tone="red">Awaiting Your Response</Badge>
+                          ) : null}
+                          {m.status === 'REQUESTED' && m.expiresAt && !isInventoryUnavailable ? (
+                            <Badge tone="warning">
+                              Expires {new Date(m.expiresAt).toLocaleString()}
+                            </Badge>
+                          ) : null}
                         </div>
-                      )
-                    ) : (
-                      <p className="text-xs text-[#525252]">
-                        Match {match.status.toLowerCase()} {match.rejectionReason ? `— Reason: ${match.rejectionReason}` : ''}
-                      </p>
-                    )}
+                        <h2 className="text-sm font-bold text-[#181818]">
+                          {m.inventory.title} ↔ {m.requirement.title}
+                        </h2>
+                        <p className="text-xs text-[#616161]">
+                          {m.inventory.approxAreaLabel} ·{' '}
+                          {formatCurrencyAmount(m.inventory.askingPrice, m.inventory.currency)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isInventoryUnavailable ? (
+                        <Button size="sm" variant="outline" disabled>
+                          Listing {formatEnumLabel(m.inventory.status)}
+                        </Button>
+                      ) : (
+                        <>
+                          {m.awaitingMyResponse && m.status === 'REQUESTED' ? (
+                            <>
+                              <Button
+                                size="sm"
+                                disabled={respondMutation.isPending}
+                                onClick={() => respondMutation.mutate({ matchId: m.id, decision: 'ACCEPT' })}
+                              >
+                                <Check className="mr-1 h-3.5 w-3.5" /> Accept &amp; Connect
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={respondMutation.isPending}
+                                onClick={() => respondMutation.mutate({ matchId: m.id, decision: 'DECLINE' })}
+                              >
+                                <X className="mr-1 h-3.5 w-3.5" /> Decline
+                              </Button>
+                            </>
+                          ) : null}
+
+                          {m.canCancelRequest && m.status === 'REQUESTED' ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={cancelMutation.isPending}
+                              onClick={() => cancelMutation.mutate(m.id)}
+                            >
+                              <X className="mr-1 h-3.5 w-3.5" /> Cancel Request
+                            </Button>
+                          ) : null}
+
+                          {m.collaboration ? (
+                            <Link
+                              href={`/collaborations/${m.collaboration.id}`}
+                              className={buttonVariants({ size: 'sm', variant: 'primary' })}
+                            >
+                              Open &amp; Request Full Details
+                            </Link>
+                          ) : null}
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {m.matchReasons.map((reason) => (
+                      <Badge key={reason} tone="neutral">
+                        {reason}
+                      </Badge>
+                    ))}
                   </div>
                 </CardContent>
               </Card>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       )}
     </div>

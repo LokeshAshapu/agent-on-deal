@@ -39,7 +39,7 @@ export function DataTable<T>({
 }) {
   if (loading) {
     return (
-      <div className="overflow-hidden rounded-xl border border-[#E5E5E5] bg-white p-4 space-y-3">
+      <div className="overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white p-5 space-y-3">
         <Skeleton className="h-8 w-full" />
         <Skeleton className="h-12 w-full" />
         <Skeleton className="h-12 w-full" />
@@ -53,28 +53,28 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#E5E5E5] bg-white shadow-[0_1px_3px_rgba(16,16,16,0.04)]">
+    <div className="overflow-hidden rounded-2xl border border-[#E5E5E5] bg-white">
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead className="border-b border-[#E5E5E5] bg-[#F7F7F8]">
+        <table className="w-full border-collapse text-left text-xs sm:text-sm">
+          <thead className="border-b border-[#E5E5E5] bg-[#F8F8F8]">
             <tr>
               {columns.map((col) => (
                 <th
                   key={col.key}
                   scope="col"
-                  className={cn('px-4 py-3 text-xs font-bold uppercase tracking-wider text-[#525252]', col.className)}
+                  className={cn('px-4 py-3 text-[10px] font-semibold uppercase tracking-wider text-[#525252]', col.className)}
                 >
                   {col.header}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#E5E5E5]">
+          <tbody className="divide-y divide-[#F1F1F1]">
             {rows.map((row) => (
               <tr
                 key={rowKey(row)}
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
-                className={cn('transition-colors', onRowClick && 'cursor-pointer hover:bg-[#F7F7F8]/80')}
+                className={cn('transition-colors', onRowClick && 'cursor-pointer hover:bg-[#FAFAFA]')}
               >
                 {columns.map((col) => (
                   <td key={col.key} className={cn('px-4 py-3.5 align-middle text-[#101010]', col.className)}>

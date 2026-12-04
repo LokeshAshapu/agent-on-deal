@@ -54,15 +54,27 @@ export class PostgresPostgisSearchAdapter implements SearchEngineAdapter {
       }
     }
 
-    // Spatial PostGIS query pre-filter when map bounds or radius are requested
+    // Spatial PostGIS query pre-filter with coarse public granularity floor (blocks exact-coordinate trilateration)
     let spatialPropertyIds: string[] | undefined;
     if (query.bounds) {
-      const [south, west, north, east] = query.bounds.split(',').map(Number);
-      if ([south, west, north, east].every((n) => Number.isFinite(n))) {
+      const [rawSouth, rawWest, rawNorth, rawEast] = query.bounds.split(',').map(Number);
+      if (
+        [rawSouth, rawWest, rawNorth, rawEast].every((n) => Number.isFinite(n)) &&
+        rawSouth! < rawNorth! &&
+        rawWest! < rawEast!
+      ) {
+        const minSpanDeg = 0.02; // ~2.2 km floor
+        const centerLat = (rawSouth! + rawNorth!) / 2;
+        const centerLng = (rawWest! + rawEast!) / 2;
+        const halfLatSpan = Math.max((rawNorth! - rawSouth!) / 2, minSpanDeg / 2);
+        const halfLngSpan = Math.max((rawEast! - rawWest!) / 2, minSpanDeg / 2);
+        const south = Math.max(-90, centerLat - halfLatSpan);
+        const north = Math.min(90, centerLat + halfLatSpan);
+        const west = Math.max(-180, centerLng - halfLngSpan);
+        const east = Math.min(180, centerLng + halfLngSpan);
         const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM properties
           WHERE "deletedAt" IS NULL
-            AND "hideExactAddress" = false
             AND (
               ("geoPoint" IS NOT NULL AND ST_Within("geoPoint", ST_MakeEnvelope(${west}, ${south}, ${east}, ${north}, 4326)))
               OR (latitude BETWEEN ${south} AND ${north} AND longitude BETWEEN ${west} AND ${east})
@@ -71,11 +83,11 @@ export class PostgresPostgisSearchAdapter implements SearchEngineAdapter {
         spatialPropertyIds = rows.map((r) => r.id);
       }
     } else if (query.lat !== undefined && query.lng !== undefined && query.radiusKm) {
-      const radiusMeters = query.radiusKm * 1000;
+      const clampedRadiusKm = Math.max(2, Math.min(250, query.radiusKm));
+      const radiusMeters = clampedRadiusKm * 1000;
       const rows = await this.prisma.$queryRaw<Array<{ id: string }>>`
         SELECT id FROM properties
         WHERE "deletedAt" IS NULL
-          AND "hideExactAddress" = false
           AND "geoPoint" IS NOT NULL
           AND ST_DWithin("geoPoint"::geography, ST_SetSRID(ST_MakePoint(${query.lng}, ${query.lat}), 4326)::geography, ${radiusMeters})
       `;
@@ -153,7 +165,7 @@ export class PostgresPostgisSearchAdapter implements SearchEngineAdapter {
     ]);
 
     return {
-      items: rows.map(mapListingToSummary),
+      items: rows.map((r) => mapListingToSummary(r, { includeCoordinates: false })),
       meta: {
         page: query.page,
         limit: query.limit,

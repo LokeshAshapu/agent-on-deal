@@ -12,6 +12,7 @@ import {
   Module,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -80,8 +81,9 @@ export function mapListingToSummary(row: {
   media?: Array<{ url: string; isCover: boolean; sortOrder: number }>;
   createdBy?: { id: string; fullName: string; slug: string | null; profile?: { verificationStatus: string } | null };
   organisation?: { id: string; name: string; slug: string; verificationStatus: string } | null;
-}): PropertySummaryDto {
+}, options?: { includeCoordinates?: boolean }): PropertySummaryDto {
   const cover = row.media?.find((m) => m.isCover) || row.media?.[0];
+  const allowCoordinates = Boolean(options?.includeCoordinates) && !row.property.hideExactAddress;
   return {
     id: row.id,
     referenceCode: row.referenceCode,
@@ -111,8 +113,8 @@ export function mapListingToSummary(row: {
     localityName: row.property.locality.name,
     stateName: row.property.state.name,
     countryCode: row.property.countryCode,
-    latitude: row.property.hideExactAddress ? null : row.property.latitude,
-    longitude: row.property.hideExactAddress ? null : row.property.longitude,
+    latitude: allowCoordinates ? row.property.latitude : null,
+    longitude: allowCoordinates ? row.property.longitude : null,
     viewCount: row.viewCount,
     favouriteCount: row.favouriteCount,
     publishedAt: row.publishedAt?.toISOString() ?? null,
@@ -306,7 +308,7 @@ export class PropertiesService {
       resourceId: created.id,
     });
 
-    return mapListingToSummary(created);
+    return mapListingToSummary(created, { includeCoordinates: true });
   }
 
   private async assertCanMutateListing(user: AuthenticatedRequestUser, listingId: string) {
@@ -388,7 +390,7 @@ export class PropertiesService {
         metadata: { previousPrice, newPrice: dto.price },
       });
     }
-    return mapListingToSummary(updated);
+    return mapListingToSummary(updated, { includeCoordinates: true });
   }
 
   async transitionStatus(
@@ -482,7 +484,40 @@ export class PropertiesService {
       },
       orderBy: { updatedAt: 'desc' },
     });
-    return rows.map(mapListingToSummary);
+    return rows.map((row) => mapListingToSummary(row, { includeCoordinates: true }));
+  }
+
+  async getOwnListingById(user: AuthenticatedRequestUser, listingId: string) {
+    await this.assertCanMutateListing(user, listingId);
+    const listing = await this.prisma.propertyListing.findUnique({
+      where: { id: listingId },
+      include: {
+        property: {
+          include: {
+            state: true,
+            city: true,
+            locality: true,
+            amenities: { include: { amenity: true } },
+            features: true,
+          },
+        },
+        media: { orderBy: { sortOrder: 'asc' } },
+        documents: true,
+        organisation: { select: { id: true, name: true, slug: true, verificationStatus: true } },
+      },
+    });
+    if (!listing || listing.deletedAt) throw new NotFoundException('Property listing not found');
+    return {
+      ...listing,
+      price: Number(listing.price),
+      pricePerSqFt: listing.pricePerSqFt ? Number(listing.pricePerSqFt) : null,
+      property: {
+        ...listing.property,
+        builtUpAreaSqFt: listing.property.builtUpAreaSqFt ? Number(listing.property.builtUpAreaSqFt) : null,
+        carpetAreaSqFt: listing.property.carpetAreaSqFt ? Number(listing.property.carpetAreaSqFt) : null,
+        plotAreaSqFt: listing.property.plotAreaSqFt ? Number(listing.property.plotAreaSqFt) : null,
+      },
+    };
   }
 
   async getPublicBySlug(slug: string, viewerUserId?: string) {
@@ -495,17 +530,23 @@ export class PropertiesService {
             city: true,
             locality: true,
             neighbourhood: true,
-            project: true,
+            project: { select: { id: true, name: true, slug: true } },
             amenities: { include: { amenity: true } },
             features: true,
           },
         },
         media: { orderBy: { sortOrder: 'asc' } },
-        documents: { where: { isPrivate: false } },
         createdBy: {
-          select: { id: true, fullName: true, slug: true, phone: true, profile: true },
+          select: {
+            id: true,
+            fullName: true,
+            slug: true,
+            profile: { select: { verificationStatus: true, bio: true, experienceYears: true } },
+          },
         },
-        organisation: true,
+        organisation: {
+          select: { id: true, name: true, slug: true, verificationStatus: true },
+        },
       },
     });
 
@@ -548,19 +589,20 @@ export class PropertiesService {
         ...listing,
         price: Number(listing.price),
         pricePerSqFt: listing.pricePerSqFt ? Number(listing.pricePerSqFt) : null,
+        documents: [],
         property: {
           ...listing.property,
-          addressLine: listing.property.hideExactAddress
-            ? `${listing.property.locality.name}, ${listing.property.city.name} (Exact street concealed by owner)`
-            : listing.property.addressLine,
-          latitude: listing.property.hideExactAddress ? null : listing.property.latitude,
-          longitude: listing.property.hideExactAddress ? null : listing.property.longitude,
+          addressLine: `${listing.property.locality.name}, ${listing.property.city.name} (Exact location disclosed only after approved confirmation)`,
+          postalCode: null,
+          landmark: null,
+          latitude: null,
+          longitude: null,
           builtUpAreaSqFt: listing.property.builtUpAreaSqFt ? Number(listing.property.builtUpAreaSqFt) : null,
           carpetAreaSqFt: listing.property.carpetAreaSqFt ? Number(listing.property.carpetAreaSqFt) : null,
           plotAreaSqFt: listing.property.plotAreaSqFt ? Number(listing.property.plotAreaSqFt) : null,
         },
       },
-      similarProperties: similarRaw.map(mapListingToSummary),
+      similarProperties: similarRaw.map((row) => mapListingToSummary(row, { includeCoordinates: false })),
     };
   }
 
@@ -598,7 +640,7 @@ export class PropertiesService {
       take: 8,
       orderBy: [{ isSponsored: 'desc' }, { publishedAt: 'desc' }],
     });
-    return rows.map(mapListingToSummary);
+    return rows.map((row) => mapListingToSummary(row, { includeCoordinates: false }));
   }
 
   async resolveOptionalUserId(authHeader?: string): Promise<string | undefined> {
@@ -620,8 +662,9 @@ export class PropertiesService {
       where: { id: docId, propertyListingId: listingId },
     });
     if (!doc) throw new NotFoundException('Property document not found');
+    const safeKey = this.assertSafeListingObjectKey(listingId, doc.objectKey);
     const signed = this.integrations.createPresignedDownload({
-      objectKey: doc.objectKey,
+      objectKey: safeKey,
       visibility: doc.isPrivate ? 'private' : 'public',
     });
     if (!signed.configured) {
@@ -725,6 +768,12 @@ export class PropertiesController {
     return this.properties.listMyInventory(user, scope);
   }
 
+  @ApiBearerAuth()
+  @Get('item/:id')
+  getOwnById(@CurrentUser() user: AuthenticatedRequestUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.properties.getOwnListingById(user, id);
+  }
+
   @Public()
   @Get(':slug')
   async getBySlug(@Param('slug') slug: string, @Headers('authorization') authHeader?: string) {
@@ -736,8 +785,8 @@ export class PropertiesController {
   @Get(':id/documents/:docId/download')
   downloadPrivateDocument(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('id') id: string,
-    @Param('docId') docId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('docId', ParseUUIDPipe) docId: string,
   ) {
     return this.properties.getSignedPrivateDocumentUrl(user, id, docId);
   }
@@ -755,7 +804,7 @@ export class PropertiesController {
   @Patch(':id')
   update(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(updatePropertySchema)) dto: UpdatePropertyInput,
   ) {
     return this.properties.updateListing(user, id, dto);
@@ -763,19 +812,19 @@ export class PropertiesController {
 
   @ApiBearerAuth()
   @Post(':id/submit')
-  submitForModeration(@CurrentUser() user: AuthenticatedRequestUser, @Param('id') id: string) {
+  submitForModeration(@CurrentUser() user: AuthenticatedRequestUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.properties.transitionStatus(user, id, ListingStatus.SUBMITTED, 'Submitted for moderation review');
   }
 
   @ApiBearerAuth()
   @Post(':id/pause')
-  pause(@CurrentUser() user: AuthenticatedRequestUser, @Param('id') id: string) {
+  pause(@CurrentUser() user: AuthenticatedRequestUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.properties.transitionStatus(user, id, ListingStatus.PAUSED, 'Paused by owner/agent');
   }
 
   @ApiBearerAuth()
   @Post(':id/renew')
-  renew(@CurrentUser() user: AuthenticatedRequestUser, @Param('id') id: string) {
+  renew(@CurrentUser() user: AuthenticatedRequestUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.properties.renewListing(user, id);
   }
 
@@ -783,7 +832,7 @@ export class PropertiesController {
   @Post(':id/media/presign')
   presignMedia(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(presignMediaSchema)) body: ReturnType<typeof presignMediaSchema.parse>,
   ) {
     return this.properties.requestMediaUploadUrl(user, id, body);
@@ -793,7 +842,7 @@ export class PropertiesController {
   @Post(':id/media')
   attachMedia(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(attachMediaSchema)) body: ReturnType<typeof attachMediaSchema.parse>,
   ) {
     return this.properties.attachMedia(user, id, body);
@@ -803,7 +852,7 @@ export class PropertiesController {
   @Post(':id/documents')
   attachDocument(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(attachDocumentSchema)) body: ReturnType<typeof attachDocumentSchema.parse>,
   ) {
     return this.properties.attachDocument(user, id, body);
@@ -811,7 +860,7 @@ export class PropertiesController {
 
   @ApiBearerAuth()
   @Delete(':id')
-  archive(@CurrentUser() user: AuthenticatedRequestUser, @Param('id') id: string) {
+  archive(@CurrentUser() user: AuthenticatedRequestUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.properties.archiveListing(user, id);
   }
 }

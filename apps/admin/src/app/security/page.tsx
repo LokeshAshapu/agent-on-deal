@@ -1,118 +1,106 @@
 'use client';
 
+import * as React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ExternalLink, Mail, MessageSquare } from 'lucide-react';
-import type { IntegrationStatusItem } from '@aod/types';
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, buttonVariants } from '@aod/ui';
+import { Lock, ShieldCheck } from 'lucide-react';
+import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, Skeleton } from '@aod/ui';
 import { adminApi } from '@/lib/store';
 
-interface DevCommsResponse {
-  mailpitUrl: string;
-  events: Array<{
-    id: string;
-    channel: string;
-    provider: string;
-    recipient: string;
-    subject?: string | null;
-    body?: string | null;
-    isSimulated: boolean;
-    deliveryStatus: string;
-    createdAt: string;
-  }>;
-}
-
-export default function AdminSecurityPage() {
-  const { data } = useQuery({
-    queryKey: ['admin-integrations-status'],
-    queryFn: async () =>
-      (await adminApi.get<{ envStatuses: IntegrationStatusItem[] }>('/integrations/status')).data,
+export default function AdminSecurityAuditPage() {
+  const policyQuery = useQuery({
+    queryKey: ['admin-clean-core-disclosure-policy'],
+    queryFn: async () => (await adminApi.core.admin.getDisclosurePolicy()).data,
   });
 
-  const { data: devComms, refetch } = useQuery({
-    queryKey: ['admin-dev-communications'],
-    queryFn: async () => (await adminApi.get<DevCommsResponse>('/admin/communications')).data,
+  const auditLogsQuery = useQuery({
+    queryKey: ['admin-clean-core-disclosure-audit-logs'],
+    queryFn: async () => (await adminApi.core.admin.listAuditLogs()).data,
   });
+
+  const policy = policyQuery.data;
+  const events = auditLogsQuery.data ?? [];
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-extrabold text-[#101010]">Security, Credentials & Dev Messaging Inbox</h1>
-        <p className="text-xs text-[#525252]">
-          Providers without live secrets explicitly report UNCONFIGURED or SIMULATED_LOCAL and never fabricate external transactions.
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-[#525252]">
+          Administration / Disclosure Governance &amp; Security
+        </p>
+        <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">
+          Confidential Policy &amp; Disclosure Audit Logs
+        </h1>
+        <p className="mt-1 text-xs text-[#525252]">
+          Real-time Clean Core disclosure enforcement state and immutable audit trail of all disclosure access and
+          blocked full-disclosure unlock attempts.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {(data?.envStatuses || []).map((st) => (
-          <Card key={st.key}>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle>{st.provider}</CardTitle>
-                <Badge tone={st.configured ? 'success' : 'warning'}>{st.mode.toUpperCase()}</Badge>
+      {policyQuery.isLoading ? (
+        <Skeleton className="h-28 w-full" />
+      ) : policy ? (
+        <Card className="border-[#FCA5A5] bg-[#FEF2F2]">
+          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 text-xs">
+            <div className="space-y-1 text-[#7F1D1D]">
+              <div className="flex items-center gap-2">
+                <Lock className="h-4 w-4 text-[#991B1B]" />
+                <span className="text-sm font-extrabold text-[#991B1B]">
+                  {policy.policyCode} · {policy.activeMode}
+                </span>
+                <Badge tone="red">{policy.isStage3Locked ? 'CONFIDENTIAL VAULT STRICTLY LOCKED' : 'UNLOCKED'}</Badge>
               </div>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              <p className="text-[#525252]">{st.message}</p>
-              {st.missingEnvKeys.length > 0 && (
-                <div className="rounded bg-[#F7F7F8] p-2.5">
-                  <span className="font-bold text-[#101010]">Required optional/live keys:</span>{' '}
-                  <code className="text-[#991B1B]">{st.missingEnvKeys.join(', ')}</code>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+              <p>{policy.notes || 'Full disclosure remains locked pending explicit client specification approval.'}</p>
+            </div>
+            <div className="text-right text-[11px] text-[#7F1D1D]">
+              <p>Client Approved: {String(policy.stage3ApprovedByClient)}</p>
+              <p>Updated: {new Date(policy.updatedAt).toLocaleString()}</p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <CardTitle className="flex items-center gap-2">
-              <MessageSquare className="h-4 w-4 text-[#DC2626]" />
-              Local Development Communications Inbox (Email / Simulated SMS & WhatsApp)
-            </CardTitle>
-            <div className="flex items-center gap-3 text-xs">
-              <a
-                href={devComms?.mailpitUrl || 'http://localhost:8025'}
-                target="_blank"
-                rel="noreferrer"
-                className={buttonVariants({ size: 'sm', variant: 'outline' })}
-              >
-                <Mail className="h-3.5 w-3.5 text-[#DC2626]" />
-                Open Mailpit Web Inbox
-                <ExternalLink className="h-3 w-3" />
-              </a>
-              <Button size="sm" variant="dark" onClick={() => void refetch()}>
-                Refresh Log
-              </Button>
-            </div>
-          </div>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="h-4 w-4 text-[#991B1B]" />
+            Immutable Disclosure Audit Events ({events.length})
+          </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2.5 text-xs">
-          {(devComms?.events || []).length === 0 ? (
-            <p className="text-[#525252]">No email, OTP SMS, or WhatsApp events logged yet. Trigger registration, password recovery, OTP, or enquiry workflows to inspect them here.</p>
+        <CardContent>
+          {auditLogsQuery.isLoading ? (
+            <Skeleton className="h-44 w-full" />
+          ) : events.length === 0 ? (
+            <EmptyState
+              title="No Disclosure Audit Events Logged Yet"
+              description="Collaboration unlocks and denied full-disclosure unlock attempts appear here chronologically."
+            />
           ) : (
-            devComms!.events.map((ev) => (
-              <div key={ev.id} className="rounded-lg border border-[#E5E5E5] p-3 space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Badge tone="dark">{ev.channel}</Badge>
-                    <Badge tone={ev.isSimulated ? 'warning' : ev.deliveryStatus === 'SENT' ? 'success' : 'neutral'}>
-                      {ev.deliveryStatus}
-                    </Badge>
-                    <span className="font-bold text-[#101010]">{ev.recipient}</span>
-                    <span className="text-[#525252]">via {ev.provider}</span>
+            <div className="space-y-2 text-xs">
+              {events.map((evt) => (
+                <div
+                  key={evt.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E6E6E6] p-3"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={evt.allowed ? 'success' : 'red'}>
+                        {evt.allowed ? 'ALLOWED' : 'DENIED'}
+                      </Badge>
+                      <span className="font-bold text-[#101010]">{evt.eventType}</span>
+                      <span className="text-[#525252]">
+                        {evt.actor?.fullName || evt.actorUserId} ({evt.actor?.email || 'actor'})
+                      </span>
+                    </div>
+                    <p className="text-[#525252]">
+                      Requested: <strong>{evt.requestedStage}</strong> · Effective:{' '}
+                      <strong>{evt.effectiveStage}</strong> · {evt.reason}
+                    </p>
                   </div>
-                  <span className="text-[#525252]">{new Date(ev.createdAt).toLocaleString()}</span>
+                  <span className="text-[11px] text-[#525252]">
+                    {new Date(evt.createdAt).toLocaleString()}
+                  </span>
                 </div>
-                {ev.subject && <p className="font-semibold text-[#101010]">{ev.subject}</p>}
-                {ev.body && (
-                  <pre className="whitespace-pre-wrap rounded bg-[#F7F7F8] p-2 font-mono text-[11px] text-[#525252] max-h-28 overflow-y-auto">
-                    {ev.body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}
-                  </pre>
-                )}
-              </div>
-            ))
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>

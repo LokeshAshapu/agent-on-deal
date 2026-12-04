@@ -71,9 +71,9 @@ test.describe('Authentication, Email OTP, MSG91 Pause Guard & Cross-Portal RBAC'
     await page.locator('#reg-email').fill(qaEmail);
     await page.locator('#reg-phone').fill(uniquePhone);
     await page.locator('#reg-pass').fill('Password123!');
-    await page.getByRole('button', { name: 'Complete Agent Registration & Enter Onboarding' }).click();
+    await page.getByRole('button', { name: 'Complete Unified Agent Registration' }).click();
 
-    await expect(page).toHaveURL(/\/onboarding/, { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/profile/, { timeout: 30_000 });
     await expect(page.getByText(`QA Auth Agent ${runId}`).first()).toBeVisible({ timeout: 20_000 });
 
     await page.goto(`${QA_URLS.web}/auth/verify-email`);
@@ -89,27 +89,22 @@ test.describe('Authentication, Email OTP, MSG91 Pause Guard & Cross-Portal RBAC'
     await expect(page.getByRole('status')).toContainText(/verified/i);
   });
 
-  test('enforces role-based portal boundaries on Business (3001) and Super Admin (3002)', async ({ page }) => {
-    // Unauthenticated visitor on Business Portal sees auth gate, not inventory
+  test('enforces role-based portal boundaries on Business (/workspace) and Super Admin (/admin)', async ({ page }) => {
+    // Unauthenticated visitor on Business Portal redirects to auth gate, not inventory
     await page.goto(QA_URLS.business);
-    await expect(page.getByText('Agent Portal Sign In')).toBeVisible();
+    await expect(page).toHaveURL(/\/auth\/login/, { timeout: 15_000 });
 
-    // Buyer account must be blocked on Super Admin Portal
+    // Unauthenticated visitor on Super Admin Portal redirects to auth gate
     await page.goto(QA_URLS.admin);
-    await expect(page.getByText('Platform Administration Sign In')).toBeVisible();
-    await page.locator('#adm-email').fill('buyer@agentondeal.local');
-    await page.locator('#adm-pass').fill('Password123!');
-    await page.getByRole('button', { name: 'Enter Super Admin Portal' }).click();
-    await expect(
-      page.getByText('This portal is restricted to platform Super Admin, Moderation, and Support roles.'),
-    ).toBeVisible();
-    await expect(page.getByText('Platform Operations Dashboard')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/auth\/login/, { timeout: 15_000 });
 
-    // Valid Buyer password sign-in succeeds on Marketplace
-    await page.goto(`${QA_URLS.web}/auth/login`);
+    // Valid Buyer password sign-in succeeds on Marketplace, and Buyer cannot access Super Admin dashboard
     await page.locator('#email').fill('buyer@agentondeal.local');
     await page.locator('#password').fill('Password123!');
     await page.getByRole('main').getByRole('button', { name: 'Sign In' }).click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
+
+    await page.goto(QA_URLS.admin);
+    await expect(page.getByText('Platform Operations Dashboard')).toHaveCount(0);
   });
 });

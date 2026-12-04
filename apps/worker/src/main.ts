@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import {
   dispatchExternalNotification,
   processAgentMatchingSweep,
+  processCoreMatchExpiry,
   processListingLifecycleSweep,
   processUnitReservationExpiry,
   type NotificationDispatchJob,
@@ -66,10 +67,20 @@ async function bootstrap() {
     { every: 30 * 60 * 1000 },
     { name: 'recompute-matches', data: { triggeredByUserId: 'system-scheduler' } },
   );
+  await matchingQueue.upsertJobScheduler(
+    'core-match-expiry-sweep',
+    { every: 60 * 1000 },
+    { name: 'expire-core-matches', data: { triggeredByUserId: 'system-scheduler' } },
+  );
 
   const matchingWorker = new Worker(
     'agent-matching',
-    async () => processAgentMatchingSweep(prisma),
+    async (job) => {
+      if (job.name === 'expire-core-matches') {
+        return processCoreMatchExpiry(prisma);
+      }
+      return processAgentMatchingSweep(prisma);
+    },
     { connection, concurrency: 1 },
   );
 

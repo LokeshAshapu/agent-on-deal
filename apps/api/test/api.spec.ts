@@ -138,6 +138,7 @@ describe('AGENT ON DEAL Security, Concurrency & Business Logic Audit Suite', () 
 
   it('blocks WebSocket room join IDOR when user is not a conversation participant', async () => {
     const mockPrisma = {
+      coreConversation: { findUnique: jest.fn().mockResolvedValue(null) },
       conversation: { findUnique: jest.fn().mockResolvedValue({ participantIds: ['user-a', 'user-b'] }) },
     };
     const gateway = new RealtimeGateway({} as never, mockPrisma as never);

@@ -3,160 +3,287 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, ClipboardCheck, FileSearch, GitCompare, Handshake, ShieldAlert, SlidersHorizontal } from 'lucide-react';
-import { Badge, Card, CardContent, CardHeader, CardTitle } from '@aod/ui';
+import { BadgeCheck, Building2, FileSearch, Handshake, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, KpiMetricCard, Skeleton } from '@aod/ui';
 import { adminApi } from '@/lib/store';
 
-interface B2BReportsSummary {
-  agentsTotal: number;
-  reraVerifiedCount: number;
-  pendingEnquiriesCount: number;
-  verifiedEnquiriesCount: number;
-  pendingRequirementsCount: number;
-  verifiedRequirementsCount: number;
-  matchesTotal: number;
-  dealsByStage: Array<{ stage: string; count: number }>;
-  pendingAdvancePayments: number;
-  pendingSettlements: number;
-  openComplaints: number;
-}
-
 export default function AdminOverviewPage() {
-  const { data: reports } = useQuery({
-    queryKey: ['admin-b2b-reports'],
-    queryFn: async () => (await adminApi.get<B2BReportsSummary>('/deals/admin/reports')).data,
+  const overviewQuery = useQuery({
+    queryKey: ['admin-clean-core-overview'],
+    queryFn: async () => (await adminApi.core.admin.getOverview()).data,
   });
 
-  const { data: pendingProps } = useQuery({
-    queryKey: ['admin-pending-listings-count'],
-    queryFn: async () => (await adminApi.get<Array<unknown>>('/properties/admin/pending')).data,
-  });
+  const data = overviewQuery.data;
 
-  const totalDeals = (reports?.dealsByStage || []).reduce((acc, s) => acc + s.count, 0);
+  const totalAgents = React.useMemo(() => {
+    if (!data) return 0;
+    return Object.values(data.agentsByApproval).reduce((sum, n) => sum + n, 0);
+  }, [data]);
+
+  const totalInventory = React.useMemo(() => {
+    if (!data) return 0;
+    return Object.values(data.inventoryByStatus).reduce((sum, n) => sum + n, 0);
+  }, [data]);
+
+  const totalRequirements = React.useMemo(() => {
+    if (!data) return 0;
+    return Object.values(data.requirementsByStatus).reduce((sum, n) => sum + n, 0);
+  }, [data]);
+
+  const pendingAgentsCount = (data?.agentsByApproval.PENDING ?? 0) + (data?.agentsByApproval.UNDER_REVIEW ?? 0);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-extrabold text-[#101010]">Phase 1: Agent-to-Agent Operations &amp; Reporting</h1>
-        <p className="mt-1 text-sm text-[#525252]">
-          Central supervision over agent onboarding, statutory RERA verification, B2B mandate verification, tolerance matching, Deal Rooms, settlements, and complaints.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#525252]">
+            Administration / Operations Overview
+          </p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">
+            Agent-to-Agent Operations
+          </h1>
+          <p className="mt-1 text-xs text-[#525252]">
+            Authoritative Clean Core governance across agent verification, sell inventory, buyer requirements, and
+            confidential disclosure lock enforcement.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <Link href="/security">
+            <Button size="sm" variant="outline">
+              Disclosure Audit
+            </Button>
+          </Link>
+          <Link href="/agents">
+            <Button size="sm">Review Agent Applications</Button>
+          </Link>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          {
-            label: 'Agents Onboarded',
-            value: reports?.agentsTotal ?? 0,
-            hint: `${reports?.reraVerifiedCount ?? 0} RERA legally verified`,
-            icon: <BadgeCheck className="h-4 w-4 text-[#14532D]" aria-hidden="true" />,
-          },
-          {
-            label: 'Pending Intake QC',
-            value: (reports?.pendingEnquiriesCount ?? 0) + (reports?.pendingRequirementsCount ?? 0),
-            hint: `${reports?.pendingEnquiriesCount ?? 0} Enquiries • ${reports?.pendingRequirementsCount ?? 0} Buyer Reqs`,
-            icon: <ClipboardCheck className="h-4 w-4 text-[#D97706]" aria-hidden="true" />,
-          },
-          {
-            label: 'Matches & Deal Rooms',
-            value: `${reports?.matchesTotal ?? 0} / ${totalDeals}`,
-            hint: `${reports?.pendingAdvancePayments ?? 0} advance • ${reports?.pendingSettlements ?? 0} settlements pending`,
-            icon: <Handshake className="h-4 w-4 text-[#DC2626]" aria-hidden="true" />,
-          },
-          {
-            label: 'Complaints & Listings QC',
-            value: (reports?.openComplaints ?? 0) + (pendingProps?.length ?? 0),
-            hint: `${reports?.openComplaints ?? 0} open agent disputes`,
-            icon: <ShieldAlert className="h-4 w-4 text-[#991B1B]" aria-hidden="true" />,
-          },
-        ].map((kpi) => (
-          <Card key={kpi.label}>
-            <CardContent className="p-5 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-bold text-[#525252]">
-                <span>{kpi.label}</span>
-                {kpi.icon}
-              </div>
-              <p className="text-2xl font-extrabold text-[#101010] tabular-nums">{kpi.value}</p>
-              <p className="text-[11px] text-[#525252]">{kpi.hint}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      {overviewQuery.isLoading ? (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-28 w-full" />
+          ))}
+        </div>
+      ) : overviewQuery.error ? (
+        <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#991B1B]" role="alert">
+          {overviewQuery.error instanceof Error ? overviewQuery.error.message : 'Unable to load Clean Core overview'}
+        </div>
+      ) : data ? (
+        <>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+            <KpiMetricCard
+              label="Clean Core agents"
+              value={totalAgents}
+              hint={`${pendingAgentsCount} awaiting review · ${data.agentsByApproval.APPROVED ?? 0} approved`}
+              highlightHint={pendingAgentsCount > 0}
+              icon={<BadgeCheck className="h-4 w-4 text-[#DC2626]" />}
+            />
+            <KpiMetricCard
+              label="Sell inventory"
+              value={totalInventory}
+              hint={`${data.inventoryByStatus.OPEN_FOR_MATCHING ?? 0} open for matching`}
+              icon={<Building2 className="h-4 w-4 text-[#DC2626]" />}
+            />
+            <KpiMetricCard
+              label="Buyer requirements"
+              value={totalRequirements}
+              hint={`${data.requirementsByStatus.OPEN_FOR_MATCHING ?? 0} open requirements`}
+              icon={<FileSearch className="h-4 w-4 text-[#DC2626]" />}
+            />
+            <KpiMetricCard
+              label="Active collaborations"
+              value={data.collaborationsCount}
+              hint="Mutual B2B threads"
+              icon={<Handshake className="h-4 w-4 text-[#DC2626]" />}
+            />
+            <KpiMetricCard
+              label="Disclosure audits"
+              value={data.disclosureAuditEventsCount}
+              hint="Immutable disclosure audit log"
+              icon={<ShieldAlert className="h-4 w-4 text-[#DC2626]" />}
+            />
+          </div>
 
-      {/* Deal Stage Funnel Breakdown */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Collaborative Deal Pipeline by Stage ({totalDeals} Total Deals)</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          {(reports?.dealsByStage || []).length === 0 ? (
-            <p className="text-xs text-[#525252]">No Deal Rooms opened yet.</p>
-          ) : (
-            reports?.dealsByStage.map((item) => (
-              <div key={item.stage} className="rounded-xl border border-[#E5E5E5] bg-[#F7F7F8] px-3.5 py-2 text-xs flex items-center gap-2">
-                <span className="font-bold text-[#101010]">{item.stage.replace(/_/g, ' ')}</span>
-                <Badge tone={item.stage === 'DEAL_CLOSED' ? 'success' : item.stage === 'DEAL_FAILED' ? 'red' : 'dark'}>
-                  {item.count}
-                </Badge>
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+          {/* Reference OperationsOverview 7/5 Queue Table + Priority/Policy Card */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <Card className="lg:col-span-7">
+              <CardHeader>
+                <CardTitle>Review queues</CardTitle>
+                <p className="text-xs text-[#525252]">Authoritative Clean Core queues requiring administrator verification</p>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-[#E5E5E5] bg-[#F8F8F8] text-[10px] font-semibold uppercase tracking-wider text-[#525252]">
+                      <tr>
+                        <th className="py-2.5 px-5">Queue</th>
+                        <th className="py-2.5 px-4">Active / Total</th>
+                        <th className="py-2.5 px-4">Status</th>
+                        <th className="py-2.5 px-5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F1F1F1]">
+                      {[
+                        {
+                          name: 'Agent identity & RERA verification',
+                          count: `${pendingAgentsCount} pending / ${totalAgents}`,
+                          status: pendingAgentsCount > 0 ? 'Attention' : 'Clear',
+                          href: '/agents',
+                          action: 'Review queue',
+                        },
+                        {
+                          name: 'Clean Core sell inventory QC',
+                          count: `${data.inventoryByStatus.OPEN_FOR_MATCHING ?? 0} open / ${totalInventory}`,
+                          status: 'Authoritative',
+                          href: '/enquiries-review',
+                          action: 'Inspect',
+                        },
+                        {
+                          name: 'Buyer requirement monitoring',
+                          count: `${data.requirementsByStatus.OPEN_FOR_MATCHING ?? 0} open / ${totalRequirements}`,
+                          status: 'Active',
+                          href: '/requirements-review',
+                          action: 'Monitor',
+                        },
+                        {
+                          name: 'Disclosure & confidential policy audits',
+                          count: `${data.disclosureAuditEventsCount} logged events`,
+                          status: data.stage3Policy.isStage3Locked ? 'Vault Locked' : 'Unlocked',
+                          href: '/security',
+                          action: 'Audit log',
+                        },
+                      ].map((q) => (
+                        <tr key={q.name} className="hover:bg-[#FAFAFA] transition-colors">
+                          <td className="py-3.5 px-5 font-bold text-[#101010]">{q.name}</td>
+                          <td className="py-3.5 px-4 text-[#525252] tabular-nums">{q.count}</td>
+                          <td className="py-3.5 px-4">
+                            <Badge tone={q.status === 'Attention' || q.status === 'Vault Locked' ? 'red' : 'success'}>
+                              {q.status}
+                            </Badge>
+                          </td>
+                          <td className="py-3.5 px-5 text-right">
+                            <Link href={q.href} className="font-semibold text-[#DC2626] hover:underline">
+                              {q.action}
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
 
-      {/* Operational Verification Queues */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {[
-          {
-            href: '/agents',
-            title: 'Agents, RERA & Mentorship',
-            desc: 'Review RERA certificates, approve Senior Mentors, verify 5-deal mentorship milestones cleanly.',
-            icon: <BadgeCheck className="h-4 w-4 text-[#991B1B]" />,
-          },
-          {
-            href: '/enquiries-review',
-            title: 'Property Enquiries QC',
-            desc: `${reports?.pendingEnquiriesCount ?? 0} pending checklist & seller mandate verification before matching.`,
-            icon: <ClipboardCheck className="h-4 w-4 text-[#991B1B]" />,
-          },
-          {
-            href: '/requirements-review',
-            title: 'Buyer Requirements QC',
-            desc: `${reports?.pendingRequirementsCount ?? 0} pending buyer genuinity & mandate sign-off.`,
-            icon: <FileSearch className="h-4 w-4 text-[#991B1B]" />,
-          },
-          {
-            href: '/matching',
-            title: 'Matching Config (10%–20%)',
-            desc: 'Tune budget variance tolerance, advisory split notes, and run match discovery cycles.',
-            icon: <SlidersHorizontal className="h-4 w-4 text-[#991B1B]" />,
-          },
-          {
-            href: '/deals',
-            title: 'Deals, Payments & Settlement',
-            desc: 'Verify advance tokens, audit registration delays, authenticate bank proofs, settle agreed splits.',
-            icon: <GitCompare className="h-4 w-4 text-[#991B1B]" />,
-          },
-          {
-            href: '/support',
-            title: 'Inter-Agent Complaints',
-            desc: `${reports?.openComplaints ?? 0} active conduct reports requiring adjudication & ranking impact review.`,
-            icon: <ShieldAlert className="h-4 w-4 text-[#991B1B]" />,
-          },
-        ].map((q) => (
-          <Link key={q.href} href={q.href} className="block group">
-            <Card className="h-full hover:border-[#991B1B]/50 transition-colors">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-extrabold flex items-center gap-2 group-hover:text-[#991B1B]">
-                  {q.icon}
-                  {q.title}
+            <Card className="lg:col-span-5">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  {data.stage3Policy.isStage3Locked ? (
+                    <Lock className="h-4 w-4 text-[#DC2626]" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4 text-[#16A34A]" />
+                  )}
+                  Confidential Disclosure Policy
                 </CardTitle>
               </CardHeader>
-              <CardContent className="text-xs text-[#525252]">{q.desc}</CardContent>
+              <CardContent className="space-y-4 text-xs">
+                <div
+                  className={`rounded-xl border p-4 space-y-2 ${
+                    data.stage3Policy.isStage3Locked
+                      ? 'border-[#FECACA] bg-[#FEF2F2]'
+                      : 'border-[#BBF7D0] bg-[#ECFDF5]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge tone={data.stage3Policy.isStage3Locked ? 'red' : 'success'}>
+                      {data.stage3Policy.isStage3Locked
+                        ? 'Platform Policy · Strictly Locked'
+                        : 'Platform Policy · Approved'}
+                    </Badge>
+                  </div>
+                  <p
+                    className={`text-sm font-bold ${
+                      data.stage3Policy.isStage3Locked ? 'text-[#991B1B]' : 'text-[#14532D]'
+                    }`}
+                  >
+                    {data.stage3Policy.isStage3Locked
+                      ? 'Exact addresses, GPS pins & client identities stay isolated.'
+                      : 'Confidential details unlock upon selling agent approval.'}
+                  </p>
+                  <p
+                    className={`leading-relaxed ${
+                      data.stage3Policy.isStage3Locked ? 'text-[#7F1D1D]' : 'text-[#166534]'
+                    }`}
+                  >
+                    {(data.stage3Policy.notes || '')
+                      .replace(/\bStage 3\b/gi, 'Confidential')
+                      .trim() ||
+                      (data.stage3Policy.isStage3Locked
+                        ? 'Full disclosure remains unapproved by client specification. All unlock attempts return HTTP 403 and log immutable audit events.'
+                        : 'Exact address, coordinates, and private documents are shared only after explicit selling agent approval and logged in the audit trail.')}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Link href="/security">
+                    <Button size="sm">Inspect Disclosure Audit Log ({data.disclosureAuditEventsCount})</Button>
+                  </Link>
+                  <Link href="/matching">
+                    <Button size="sm" variant="outline">
+                      Matching Config
+                    </Button>
+                  </Link>
+                </div>
+              </CardContent>
             </Card>
-          </Link>
-        ))}
-      </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Agents by Clean Core Approval</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {Object.entries(data.agentsByApproval).map(([status, count]) => (
+                  <div key={status} className="flex items-center justify-between border-b border-[#F1F1F1] pb-2">
+                    <span className="font-medium text-[#101010]">{status.replace(/_/g, ' ')}</span>
+                    <Badge tone={status === 'APPROVED' ? 'success' : status === 'REJECTED' ? 'red' : 'warning'}>
+                      {count}
+                    </Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Inventory Moderation Status</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {Object.entries(data.inventoryByStatus).map(([status, count]) => (
+                  <div key={status} className="flex items-center justify-between border-b border-[#F1F1F1] pb-2">
+                    <span className="font-medium text-[#101010]">{status.replace(/_/g, ' ')}</span>
+                    <Badge tone={status === 'OPEN_FOR_MATCHING' ? 'success' : 'neutral'}>{count}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Requirements Pipeline Status</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {Object.entries(data.requirementsByStatus).map(([status, count]) => (
+                  <div key={status} className="flex items-center justify-between border-b border-[#F1F1F1] pb-2">
+                    <span className="font-medium text-[#101010]">{status.replace(/_/g, ' ')}</span>
+                    <Badge tone={status === 'OPEN_FOR_MATCHING' ? 'success' : 'neutral'}>{count}</Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

@@ -11,9 +11,9 @@ test.describe('AGENT ON DEAL Critical Journeys', () => {
       expect(icoRes.status(), `Expected 200 /favicon.ico on ${portalUrl}`).toBe(200);
       expect(icoRes.headers()['content-type'] || '').toMatch(/image\/(x-icon|vnd\.microsoft\.icon)/i);
 
-      const svgRes = await request.get(`${portalUrl}/icon.svg`);
-      expect(svgRes.status(), `Expected 200 /icon.svg on ${portalUrl}`).toBe(200);
-      expect(svgRes.headers()['content-type'] || '').toContain('image/svg+xml');
+      const pngRes = await request.get(`${portalUrl}/icon.png`);
+      expect(pngRes.status(), `Expected 200 /icon.png on ${portalUrl}`).toBe(200);
+      expect(pngRes.headers()['content-type'] || '').toContain('image/png');
     }
 
     await page.goto('/');
@@ -25,20 +25,24 @@ test.describe('AGENT ON DEAL Critical Journeys', () => {
       const s = getComputedStyle(el);
       return { bg: s.backgroundColor, fg: s.color };
     });
-    expect(registerCtaColors).toEqual({ bg: 'rgb(153, 27, 27)', fg: 'rgb(255, 255, 255)' });
+    expect(registerCtaColors).toEqual({ bg: 'rgb(220, 38, 38)', fg: 'rgb(255, 255, 255)' });
 
-    const signInNavColors = await page.getByRole('link', { name: 'Agent Login' }).first().evaluate((el) => {
+    const signInNavColors = await page
+      .locator('main')
+      .getByRole('link', { name: 'Agent Login' })
+      .first()
+      .evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { bg: s.backgroundColor, fg: s.color };
+      });
+    expect(signInNavColors).toEqual({ bg: 'rgb(17, 17, 17)', fg: 'rgb(255, 255, 255)' });
+
+    // Dark workspace preview band outlineDark CTA "Create Agent Account"
+    const darkCtaColors = await page.getByRole('link', { name: 'Create Agent Account' }).last().evaluate((el) => {
       const s = getComputedStyle(el);
       return { bg: s.backgroundColor, fg: s.color };
     });
-    expect(signInNavColors).toEqual({ bg: 'rgb(16, 16, 16)', fg: 'rgb(255, 255, 255)' });
-
-    // Bottom dark CTA banner outlineDark "Open Agent Portal"
-    const darkCtaColors = await page.getByRole('link', { name: 'Open Agent Portal' }).last().evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { bg: s.backgroundColor, fg: s.color };
-    });
-    expect(darkCtaColors).toEqual({ bg: 'rgb(24, 24, 24)', fg: 'rgb(255, 255, 255)' });
+    expect(darkCtaColors).toEqual({ bg: 'rgb(28, 28, 28)', fg: 'rgb(255, 255, 255)' });
 
     await page.goto('/tools');
     await expect(page.getByText('Investment Calculators & Property Comparison')).toBeVisible();
@@ -50,7 +54,9 @@ test.describe('AGENT ON DEAL Critical Journeys', () => {
     await page.getByRole('button', { name: 'Map' }).click();
     await expect(page.getByText(/PostGIS Spatial Map View/i)).toBeVisible();
     await expect(page.getByText('Map tiles: © OpenStreetMap contributors')).toBeVisible();
-    await expect(page.locator('.leaflet-control-attribution')).toContainText(/OpenStreetMap/i);
+    await expect(
+      page.getByText('No public coordinates matched the current selection (exact street coordinates hidden or unpinned).'),
+    ).toBeVisible();
 
     await page.goto('/auth/verify-email');
     await expect(page.getByText('Verify Your Email')).toBeVisible();
@@ -74,7 +80,7 @@ test.describe('AGENT ON DEAL Critical Journeys', () => {
       const s = getComputedStyle(el);
       return { bg: s.backgroundColor, fg: s.color };
     });
-    expect(submitColors).toEqual({ bg: 'rgb(153, 27, 27)', fg: 'rgb(255, 255, 255)' });
+    expect(submitColors).toEqual({ bg: 'rgb(220, 38, 38)', fg: 'rgb(255, 255, 255)' });
 
     const outlineColors = await page.getByRole('button', { name: 'Continue with Google' }).evaluate((el) => {
       const s = getComputedStyle(el);
@@ -83,7 +89,7 @@ test.describe('AGENT ON DEAL Critical Journeys', () => {
     expect(outlineColors).toEqual({
       bg: 'rgb(255, 255, 255)',
       fg: 'rgb(16, 16, 16)',
-      border: 'rgb(212, 212, 216)',
+      border: 'rgb(229, 229, 229)',
     });
 
     await signInBtn.click();

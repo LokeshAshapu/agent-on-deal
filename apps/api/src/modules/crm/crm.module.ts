@@ -9,6 +9,7 @@ import {
   NotFoundException,
   Optional,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -23,6 +24,7 @@ import {
   createLeadNoteSchema,
   createLeadTaskSchema,
   createSiteVisitSchema,
+  sendMessageSchema,
   updateLeadSchema,
   updateSiteVisitSchema,
   type CreateEnquiryInput,
@@ -665,8 +667,8 @@ export class CrmController {
   @Post('messages/conversations/:id')
   sendMessage(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('id') id: string,
-    @Body() body: { body: string },
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(sendMessageSchema)) body: { body: string },
   ) {
     return this.crm.sendMessage(user.userId, id, body.body);
   }

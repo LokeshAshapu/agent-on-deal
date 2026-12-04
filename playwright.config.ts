@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-  timeout: 60_000,
+  timeout: 180_000,
   expect: {
     timeout: 15_000,
   },

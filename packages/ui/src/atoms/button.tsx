@@ -17,24 +17,24 @@ export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
 const VARIANT_STYLES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[#991B1B] hover:bg-[#7F1D1D] active:bg-[#651313] text-white border border-[#991B1B] hover:border-[#7F1D1D] shadow-xs active:translate-y-[0.5px]',
-  dark: 'bg-[#101010] hover:bg-[#222222] active:bg-[#000000] text-white border border-[#101010] shadow-xs',
+    'bg-[#DC2626] hover:bg-[#B91C1C] active:bg-[#991B1B] text-white border border-[#DC2626] hover:border-[#B91C1C] active:translate-y-[0.5px]',
+  dark: 'bg-[#111111] hover:bg-[#222222] active:bg-[#000000] text-white border border-[#111111]',
   outline:
-    'bg-white hover:bg-[#F7F7F8] active:bg-[#EFEFEF] text-[#101010] border border-[#D4D4D8] hover:border-[#101010] shadow-xs',
+    'bg-white hover:bg-[#FAFAFA] active:bg-[#F5F5F5] text-[#101010] border border-[#E5E5E5] hover:border-[#A3A3A3]',
   outlineDark:
-    'bg-[#181818] hover:bg-[#222222] active:bg-[#2E2E2E] text-white border border-white/35 hover:border-white shadow-xs',
-  subtle: 'bg-[#F7F7F8] hover:bg-[#E5E5E5] active:bg-[#D4D4D8] text-[#101010] border border-[#D4D4D8]',
+    'bg-[#1C1C1C] hover:bg-[#262626] active:bg-[#303030] text-white border border-white/25 hover:border-white/50',
+  subtle: 'bg-[#F7F7F7] hover:bg-[#EBEBEB] active:bg-[#E5E5E5] text-[#101010] border border-[#E5E5E5]',
   ghost: 'bg-transparent hover:bg-[#F7F7F8] active:bg-[#E5E5E5] text-[#101010] border border-transparent',
-  ghostDark: 'bg-transparent hover:bg-[#222222] active:bg-[#2E2E2E] text-white border border-transparent',
+  ghostDark: 'bg-transparent hover:bg-[#1C1C1C] active:bg-[#262626] text-white border border-transparent',
   destructive:
-    'bg-[#7F1D1D] hover:bg-[#651313] active:bg-[#4C0D0D] text-white border border-[#7F1D1D] hover:border-[#651313] shadow-xs',
+    'bg-[#991B1B] hover:bg-[#7F1D1D] active:bg-[#651313] text-white border border-[#991B1B] hover:border-[#7F1D1D]',
 };
 
 const SIZE_STYLES: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-xs font-medium rounded-md',
-  md: 'h-10 px-4 text-sm font-semibold rounded-md',
-  lg: 'h-12 px-6 text-base font-semibold rounded-lg',
-  icon: 'h-9 w-9 p-0 rounded-md inline-flex items-center justify-center',
+  sm: 'h-9 px-3.5 text-xs font-semibold rounded-xl',
+  md: 'h-10 px-5 text-xs sm:text-sm font-semibold rounded-xl',
+  lg: 'h-12 px-6 text-sm sm:text-base font-semibold rounded-xl',
+  icon: 'h-9 w-9 p-0 rounded-xl inline-flex items-center justify-center',
 };
 
 const BASE_BUTTON_CLASSES =

@@ -1,0 +1,478 @@
+import {
+  BadRequestException,
+  Body,
+  ConflictException,
+  Controller,
+  ForbiddenException,
+  Get,
+  Injectable,
+  Module,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import {
+  CoreCollaborationStatus,
+  CoreInventoryStatus,
+  CoreMatchStatus,
+  DisclosureAuditEventType,
+  DisclosureStage,
+} from '@prisma/client';
+import { cancelCoreMatchSchema, respondCoreCollaborationSchema } from '@aod/validation';
+import { AuditService } from '../../common/audit/audit.module';
+import { AuthenticatedRequestUser, CurrentUser } from '../../common/decorators/auth.decorators';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { AgentsModule, AgentsService } from '../agents/agents.module';
+import { DisclosureModule, DisclosureService } from '../disclosure/disclosure.module';
+import { NotificationsService } from '../notifications/notifications.module';
+import { RealtimeGateway } from '../realtime/realtime.module';
+
+@Injectable()
+export class CollaborationsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly agents: AgentsService,
+    private readonly disclosure: DisclosureService,
+    private readonly notifications: NotificationsService,
+    private readonly audit: AuditService,
+    private readonly realtime: RealtimeGateway,
+  ) {}
+
+  async listMine(userId: string) {
+    await this.agents.ensureAgentProfile(userId);
+    const now = new Date();
+    await this.prisma.coreMatch.updateMany({
+      where: {
+        status: CoreMatchStatus.REQUESTED,
+        expiresAt: { lt: now },
+        OR: [{ inventoryAgentUserId: userId }, { requirementAgentUserId: userId }],
+      },
+      data: {
+        status: CoreMatchStatus.EXPIRED,
+        expiredAt: now,
+      },
+    });
+    const [matches, collaborations] = await Promise.all([
+      this.prisma.coreMatch.findMany({
+        where: {
+          OR: [{ inventoryAgentUserId: userId }, { requirementAgentUserId: userId }],
+        },
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          inventory: {
+            include: {
+              state: true,
+              city: true,
+              locality: true,
+              media: { orderBy: { sortOrder: 'asc' } },
+              confidentialDetail: { select: { sellerReferenceLabel: true } },
+              agent: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  slug: true,
+                  email: true,
+                  phone: true,
+                  coreAgentProfile: {
+                    include: {
+                      primaryCity: { select: { name: true } },
+                      agencyOrganisation: { select: { name: true } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          requirement: {
+            include: {
+              city: true,
+              preferredLocalities: { include: { locality: { select: { id: true, name: true } } } },
+              agent: {
+                select: {
+                  id: true,
+                  fullName: true,
+                  slug: true,
+                  email: true,
+                  phone: true,
+                  coreAgentProfile: {
+                    include: { agencyOrganisation: { select: { name: true } } },
+                  },
+                },
+              },
+            },
+          },
+          collaboration: {
+            select: {
+              id: true,
+              status: true,
+              currentDisclosureStage: true,
+              stage3LockedReason: true,
+            },
+          },
+        },
+      }),
+      this.prisma.coreCollaboration.findMany({
+        where: {
+          OR: [{ inventoryAgentUserId: userId }, { requirementAgentUserId: userId }],
+        },
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          conversations: { select: { id: true, lastMessageAt: true } },
+        },
+      }),
+    ]);
+
+    return {
+      matches: matches.map((m) => {
+        const stage =
+          m.status === CoreMatchStatus.STAGE2_ACCEPTED
+            ? DisclosureStage.STAGE_2_MATCHED
+            : DisclosureStage.STAGE_1_DISCOVERY;
+        return {
+          id: m.id,
+          status: m.status,
+          matchScore: m.matchScore,
+          matchReasons: m.matchReasonsJson,
+          currentDisclosureStage: m.currentDisclosureStage,
+          requestedByUserId: m.requestedByUserId,
+          requestedAt: m.requestedAt,
+          expiresAt: m.expiresAt,
+          expiredAt: m.expiredAt,
+          cancelledAt: m.cancelledAt,
+          awaitingMyResponse:
+            m.status === CoreMatchStatus.REQUESTED && m.requestedByUserId !== userId,
+          canCancelRequest:
+            m.status === CoreMatchStatus.REQUESTED && m.requestedByUserId === userId,
+          collaboration: m.collaboration,
+          inventory: this.disclosure.projectInventoryByStage(m.inventory, stage),
+          requirement: this.disclosure.projectRequirementByStage(m.requirement, stage),
+        };
+      }),
+      collaborations,
+    };
+  }
+
+  async respondToMatch(
+    userId: string,
+    matchId: string,
+    dto: ReturnType<typeof respondCoreCollaborationSchema.parse>,
+  ) {
+    await this.agents.assertApprovedActiveAgent(userId);
+    const match = await this.prisma.coreMatch.findUnique({
+      where: { id: matchId },
+      include: { inventory: { select: { status: true } } },
+    });
+    if (!match) throw new NotFoundException('Match request not found');
+
+    const isParticipant =
+      match.inventoryAgentUserId === userId || match.requirementAgentUserId === userId;
+    if (!isParticipant) {
+      throw new ForbiddenException('You are not part of this match request');
+    }
+    if (match.status !== CoreMatchStatus.REQUESTED) {
+      throw new BadRequestException({
+        code: 'MATCH_NOT_PENDING',
+        message: `Match is already in ${match.status} state`,
+      });
+    }
+    if (match.requestedByUserId === userId) {
+      throw new ForbiddenException({
+        code: 'COUNTERPART_RESPONSE_REQUIRED',
+        message: 'Only the receiving counterpart agent can accept or decline this match request',
+      });
+    }
+
+    const counterpartUserId =
+      userId === match.inventoryAgentUserId
+        ? match.requirementAgentUserId
+        : match.inventoryAgentUserId;
+
+    const now = new Date();
+    if (match.expiresAt && match.expiresAt < now) {
+      await this.prisma.coreMatch.updateMany({
+        where: { id: match.id, status: CoreMatchStatus.REQUESTED },
+        data: { status: CoreMatchStatus.EXPIRED, expiredAt: now },
+      });
+      await this.audit.log({
+        actorUserId: userId,
+        action: 'CORE_MATCH_EXPIRED',
+        resourceType: 'CORE_MATCH',
+        resourceId: match.id,
+        metadata: { expiresAt: match.expiresAt },
+      });
+      throw new BadRequestException({
+        code: 'MATCH_EXPIRED',
+        message: 'The response window for this collaboration match has expired.',
+      });
+    }
+
+    if (dto.decision === 'DECLINE') {
+      const claim = await this.prisma.coreMatch.updateMany({
+        where: { id: match.id, status: CoreMatchStatus.REQUESTED },
+        data: {
+          status: CoreMatchStatus.DECLINED,
+          declinedAt: now,
+          responseNote: dto.note ?? null,
+        },
+      });
+      if (claim.count === 0) {
+        throw new ConflictException('Match status was updated concurrently');
+      }
+      const declined = await this.prisma.coreMatch.findUnique({ where: { id: match.id } });
+      await this.audit.log({
+        actorUserId: userId,
+        action: 'CORE_MATCH_DECLINED',
+        resourceType: 'CORE_MATCH',
+        resourceId: match.id,
+        metadata: { note: dto.note ?? null },
+      });
+      await this.notifications.notifyUser({
+        userId: counterpartUserId,
+        title: 'Collaboration Match Declined',
+        body: 'The counterpart agent declined this collaboration match request.',
+        category: 'CORE_MATCH_DECLINED',
+        actionUrl: '/matches?tab=collaborations',
+      });
+      try {
+        this.realtime.emitToUser(counterpartUserId, 'core:match:updated', {
+          matchId: match.id,
+          status: CoreMatchStatus.DECLINED,
+        });
+      } catch {
+        // Best-effort realtime notification
+      }
+      return { match: declined, collaboration: null };
+    }
+
+    if (dto.decision === 'ACCEPT') {
+      if (
+        match.inventory.status !== CoreInventoryStatus.OPEN_FOR_MATCHING &&
+        match.inventory.status !== CoreInventoryStatus.VERIFIED
+      ) {
+        throw new BadRequestException(
+          'Cannot accept match because this property mandate is currently paused or unavailable.',
+        );
+      }
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const claim = await tx.coreMatch.updateMany({
+        where: { id: match.id, status: CoreMatchStatus.REQUESTED },
+        data: {
+          status: CoreMatchStatus.STAGE2_ACCEPTED,
+          currentDisclosureStage: DisclosureStage.STAGE_2_MATCHED,
+          acceptedAt: now,
+          responseNote: dto.note ?? null,
+        },
+      });
+      if (claim.count === 0) {
+        throw new ConflictException('Match status was updated concurrently');
+      }
+      const updatedMatch = await tx.coreMatch.findUniqueOrThrow({ where: { id: match.id } });
+
+      const collab = await tx.coreCollaboration.upsert({
+        where: { matchId: match.id },
+        update: {
+          status: CoreCollaborationStatus.ACTIVE,
+          currentDisclosureStage: DisclosureStage.STAGE_2_MATCHED,
+        },
+        create: {
+          matchId: match.id,
+          inventoryAgentUserId: match.inventoryAgentUserId,
+          requirementAgentUserId: match.requirementAgentUserId,
+          status: CoreCollaborationStatus.ACTIVE,
+          currentDisclosureStage: DisclosureStage.STAGE_2_MATCHED,
+          stage3LockedReason: 'LOCKED_PENDING_APPROVED_CONFIRMATION_POLICY',
+        },
+      });
+
+      for (const granteeUserId of [match.inventoryAgentUserId, match.requirementAgentUserId]) {
+        const existingGrant = await tx.disclosureGrant.findFirst({
+          where: {
+            collaborationId: collab.id,
+            grantedToUserId: granteeUserId,
+            stage: DisclosureStage.STAGE_2_MATCHED,
+            isActive: true,
+          },
+        });
+        if (!existingGrant) {
+          await tx.disclosureGrant.create({
+            data: {
+              collaborationId: collab.id,
+              stage: DisclosureStage.STAGE_2_MATCHED,
+              grantedToUserId: granteeUserId,
+              grantedByUserId: userId,
+              isActive: true,
+              policySnapshot: 'STAGE_2_AGENT_CONTACT_AND_BASIC_SPECS_ONLY',
+            },
+          });
+        }
+      }
+
+      const existingConv = await tx.coreConversation.findFirst({
+        where: { collaborationId: collab.id },
+      });
+      const conversation =
+        existingConv ??
+        (await tx.coreConversation.create({
+          data: {
+            collaborationId: collab.id,
+            participantOneUserId: match.inventoryAgentUserId,
+            participantTwoUserId: match.requirementAgentUserId,
+          },
+        }));
+
+      await tx.disclosureAuditEvent.create({
+        data: {
+          actorUserId: userId,
+          inventoryId: match.inventoryId,
+          requirementId: match.requirementId,
+          matchId: match.id,
+          collaborationId: collab.id,
+          eventType: DisclosureAuditEventType.STAGE2_GRANTED,
+          requestedStage: DisclosureStage.STAGE_2_MATCHED,
+          effectiveStage: DisclosureStage.STAGE_2_MATCHED,
+          allowed: true,
+          reason: 'MUTUAL_MATCH_ACCEPTANCE_STAGE2_UNLOCK',
+          metadataJson: { note: dto.note ?? null },
+        },
+      });
+
+      return { match: updatedMatch, collaboration: collab, conversation };
+    });
+
+    await Promise.all([
+      this.notifications.notifyUser({
+        userId: counterpartUserId,
+        title: 'Collaboration Accepted (Partner Details Unlocked)',
+        body: 'Partner agent contact & basic details unlocked. Confidential property details remain locked pending confirmation policy.',
+        category: 'CORE_STAGE2_UNLOCKED',
+        actionUrl: `/collaborations/${result.collaboration.id}`,
+      }),
+      this.notifications.notifyUser({
+        userId,
+        title: 'Collaboration Started',
+        body: 'Collaboration workspace and chat room are now active.',
+        category: 'CORE_STAGE2_UNLOCKED',
+        actionUrl: `/collaborations/${result.collaboration.id}`,
+      }),
+    ]);
+
+    try {
+      this.realtime.emitToUser(counterpartUserId, 'core:match:updated', {
+        matchId: match.id,
+        status: CoreMatchStatus.STAGE2_ACCEPTED,
+        collaborationId: result.collaboration.id,
+      });
+    } catch {
+      // Best-effort realtime notification
+    }
+
+    return result;
+  }
+
+  async cancelMatchRequest(userId: string, matchId: string, reason?: string) {
+    await this.agents.assertApprovedActiveAgent(userId);
+    const match = await this.prisma.coreMatch.findUnique({
+      where: { id: matchId },
+      include: { inventory: { select: { status: true } } },
+    });
+    if (!match) throw new NotFoundException('Match request not found');
+    if (match.requestedByUserId !== userId) {
+      throw new ForbiddenException('Only the requesting agent can cancel this pending request');
+    }
+    if (match.status !== CoreMatchStatus.REQUESTED) {
+      throw new BadRequestException({
+        code: 'MATCH_NOT_CANCELLABLE',
+        message: `Match is already ${match.status}`,
+      });
+    }
+
+    const claim = await this.prisma.coreMatch.updateMany({
+      where: { id: match.id, status: CoreMatchStatus.REQUESTED, requestedByUserId: userId },
+      data: {
+        status: CoreMatchStatus.CANCELLED,
+        cancelledAt: new Date(),
+        responseNote: reason ?? null,
+      },
+    });
+    if (claim.count === 0) {
+      throw new ConflictException('Match request state changed concurrently');
+    }
+
+    const updated = await this.prisma.coreMatch.findUniqueOrThrow({ where: { id: match.id } });
+    const counterpartUserId =
+      userId === match.inventoryAgentUserId ? match.requirementAgentUserId : match.inventoryAgentUserId;
+
+    await Promise.all([
+      this.audit.log({
+        actorUserId: userId,
+        action: 'CORE_MATCH_CANCELLED',
+        resourceType: 'CORE_MATCH',
+        resourceId: match.id,
+        metadata: { reason: reason ?? null },
+      }),
+      this.notifications.notifyUser({
+        userId: counterpartUserId,
+        title: 'Match Request Cancelled',
+        body: 'The requesting partner agent cancelled this pending collaboration request.',
+        category: 'CORE_MATCH_CANCELLED',
+        actionUrl: '/matches?tab=collaborations',
+      }),
+    ]);
+
+    try {
+      this.realtime.emitToUser(counterpartUserId, 'core:match:updated', {
+        matchId: match.id,
+        status: CoreMatchStatus.CANCELLED,
+      });
+    } catch {
+      // Best-effort realtime notification
+    }
+
+    return updated;
+  }
+}
+
+@ApiTags('core-collaborations')
+@ApiBearerAuth()
+@Controller('core/collaborations')
+export class CollaborationsController {
+  constructor(private readonly collaborations: CollaborationsService) {}
+
+  @Get()
+  listMine(@CurrentUser() user: AuthenticatedRequestUser) {
+    return this.collaborations.listMine(user.userId);
+  }
+
+  @Post('matches/:matchId/respond')
+  respond(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @Body(new ZodValidationPipe(respondCoreCollaborationSchema))
+    dto: ReturnType<typeof respondCoreCollaborationSchema.parse>,
+  ) {
+    return this.collaborations.respondToMatch(user.userId, matchId, dto);
+  }
+
+  @Post('matches/:matchId/cancel')
+  cancel(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @Body(new ZodValidationPipe(cancelCoreMatchSchema))
+    dto: ReturnType<typeof cancelCoreMatchSchema.parse>,
+  ) {
+    return this.collaborations.cancelMatchRequest(user.userId, matchId, dto.reason);
+  }
+}
+
+@Module({
+  imports: [AgentsModule, DisclosureModule],
+  controllers: [CollaborationsController],
+  providers: [CollaborationsService],
+  exports: [CollaborationsService],
+})
+export class CollaborationsModule {}

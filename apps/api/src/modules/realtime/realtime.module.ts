@@ -65,6 +65,19 @@ export class RealtimeGateway implements OnGatewayConnection {
     if (!userId || !data?.conversationId) {
       return { joined: false, error: 'Unauthorized' };
     }
+    const coreConv = await this.prisma.coreConversation.findUnique({
+      where: { id: data.conversationId },
+      select: { participantOneUserId: true, participantTwoUserId: true },
+    });
+    if (coreConv) {
+      if (coreConv.participantOneUserId !== userId && coreConv.participantTwoUserId !== userId) {
+        this.logger.warn(`Blocked unauthorized core conversation room join attempt by user ${userId}`);
+        return { joined: false, error: 'Forbidden' };
+      }
+      await client.join(`conv:${data.conversationId}`);
+      return { joined: true };
+    }
+
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: data.conversationId },
       select: { participantIds: true },

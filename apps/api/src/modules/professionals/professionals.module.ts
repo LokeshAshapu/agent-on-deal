@@ -7,6 +7,7 @@ import {
   Module,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -14,6 +15,14 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ListingStatus, MaintenanceStatus, OrganisationType, PropertyCategory, PropertyTypeCode } from '@prisma/client';
 import { PERMISSIONS, SystemRole } from '@aod/types';
+import {
+  addManagedPropertySchema,
+  createMaintenanceSchema,
+  createRentalAgreementSchema,
+  createServiceEnquirySchema,
+  recordRentPaymentSchema,
+  updateMaintenanceStatusSchema,
+} from '@aod/validation';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import {
   AuthenticatedRequestUser,
@@ -22,6 +31,7 @@ import {
   RequireOrgContext,
   RequirePermissions,
 } from '../../common/decorators/auth.decorators';
+import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { mapListingToSummary } from '../properties/properties.module';
 
 @Injectable()
@@ -38,16 +48,37 @@ export class ProfessionalsService {
             role: { code: { in: [SystemRole.INDEPENDENT_AGENT, SystemRole.AGENCY_AGENT, SystemRole.AGENCY_OWNER] } },
           },
         },
-        ...(cityId ? { profile: { cityId } } : {}),
+        profile: {
+          verificationStatus: 'VERIFIED',
+          ...(cityId ? { cityId } : {}),
+        },
+        OR: [
+          { coreAgentProfile: null },
+          { coreAgentProfile: { approvalStatus: 'APPROVED', isNetworkDirectoryVisible: true } },
+        ],
       },
       select: {
         id: true,
         fullName: true,
         slug: true,
-        profile: { include: { city: true } },
+        profile: {
+          select: {
+            bio: true,
+            experienceYears: true,
+            verificationStatus: true,
+            specialisations: true,
+            languages: true,
+            ratingAvg: true,
+            reviewCount: true,
+            city: { select: { id: true, name: true, slug: true } },
+          },
+        },
         organisationMemberships: {
           where: { status: 'ACTIVE' },
-          include: { organisation: { select: { id: true, name: true, slug: true, verificationStatus: true } } },
+          select: {
+            memberRole: true,
+            organisation: { select: { id: true, name: true, slug: true, verificationStatus: true } },
+          },
         },
         _count: { select: { ownedListings: true } },
       },
@@ -56,15 +87,50 @@ export class ProfessionalsService {
   }
 
   async getAgentProfile(slug: string) {
-    const user = await this.prisma.user.findUnique({
-      where: { slug },
+    const user = await this.prisma.user.findFirst({
+      where: {
+        slug,
+        status: 'ACTIVE',
+        deletedAt: null,
+        userRoles: {
+          some: {
+            role: { code: { in: [SystemRole.INDEPENDENT_AGENT, SystemRole.AGENCY_AGENT, SystemRole.AGENCY_OWNER] } },
+          },
+        },
+        profile: { verificationStatus: 'VERIFIED' },
+        OR: [
+          { coreAgentProfile: null },
+          { coreAgentProfile: { approvalStatus: 'APPROVED', isNetworkDirectoryVisible: true } },
+        ],
+      },
       select: {
         id: true,
         fullName: true,
         slug: true,
-        profile: { include: { city: true } },
-        organisationMemberships: { include: { organisation: true } },
-        reviewsReceived: { where: { status: 'PUBLISHED' }, orderBy: { createdAt: 'desc' } },
+        profile: {
+          select: {
+            bio: true,
+            experienceYears: true,
+            verificationStatus: true,
+            specialisations: true,
+            languages: true,
+            ratingAvg: true,
+            reviewCount: true,
+            city: { select: { id: true, name: true, slug: true } },
+          },
+        },
+        organisationMemberships: {
+          where: { status: 'ACTIVE' },
+          select: {
+            memberRole: true,
+            organisation: { select: { id: true, name: true, slug: true, verificationStatus: true } },
+          },
+        },
+        reviewsReceived: {
+          where: { status: 'PUBLISHED' },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, rating: true, title: true, body: true, createdAt: true },
+        },
       },
     });
     if (!user) throw new NotFoundException('Agent profile not found');
@@ -78,7 +144,10 @@ export class ProfessionalsService {
       include: { property: { include: { city: true, locality: true, state: true } }, media: true },
     });
 
-    return { agent: user, activeListings: activeListings.map(mapListingToSummary) };
+    return {
+      agent: user,
+      activeListings: activeListings.map((r) => mapListingToSummary(r, { includeCoordinates: false })),
+    };
   }
 
   async listAgencies(cityId?: string) {
@@ -88,8 +157,16 @@ export class ProfessionalsService {
         deletedAt: null,
         ...(cityId ? { cityId } : {}),
       },
-      include: {
-        city: true,
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        type: true,
+        tagline: true,
+        description: true,
+        verificationStatus: true,
+        isFeatured: true,
+        city: { select: { id: true, name: true, slug: true } },
         _count: { select: { members: true, listings: true } },
       },
       orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }],
@@ -97,16 +174,37 @@ export class ProfessionalsService {
   }
 
   async getAgencyProfile(slug: string) {
-    const agency = await this.prisma.organisation.findUnique({
-      where: { slug },
-      include: {
-        city: true,
-        branches: true,
+    const agency = await this.prisma.organisation.findFirst({
+      where: { slug, type: OrganisationType.AGENCY, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        type: true,
+        tagline: true,
+        description: true,
+        verificationStatus: true,
+        city: { select: { id: true, name: true, slug: true } },
+        branches: { select: { id: true, name: true, code: true, isHeadOffice: true, city: { select: { name: true } } } },
         members: {
           where: { status: 'ACTIVE' },
-          include: { user: { select: { id: true, fullName: true, slug: true, profile: true } } },
+          select: {
+            id: true,
+            memberRole: true,
+            user: {
+              select: {
+                id: true,
+                fullName: true,
+                slug: true,
+                profile: { select: { verificationStatus: true, experienceYears: true } },
+              },
+            },
+          },
         },
-        reviews: { where: { status: 'PUBLISHED' } },
+        reviews: {
+          where: { status: 'PUBLISHED' },
+          select: { id: true, rating: true, title: true, body: true, createdAt: true },
+        },
       },
     });
     if (!agency) throw new NotFoundException('Agency not found');
@@ -114,25 +212,51 @@ export class ProfessionalsService {
       where: { organisationId: agency.id, listingStatus: ListingStatus.PUBLISHED, deletedAt: null },
       include: { property: { include: { city: true, locality: true, state: true } }, media: true },
     });
-    return { agency, listings: listings.map(mapListingToSummary) };
+    return {
+      agency,
+      listings: listings.map((r) => mapListingToSummary(r, { includeCoordinates: false })),
+    };
   }
 
   async listDevelopers() {
     return this.prisma.developer.findMany({
-      include: {
-        organisation: { include: { city: true } },
+      where: { organisation: { deletedAt: null } },
+      select: {
+        id: true,
+        establishedYear: true,
+        completedProjects: true,
+        organisation: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            tagline: true,
+            description: true,
+            verificationStatus: true,
+            city: { select: { id: true, name: true, slug: true } },
+          },
+        },
         _count: { select: { projects: true } },
       },
     });
   }
 
   async getDeveloperBySlug(slug: string) {
-    const org = await this.prisma.organisation.findUnique({
-      where: { slug },
-      include: {
-        city: true,
+    const org = await this.prisma.organisation.findFirst({
+      where: { slug, deletedAt: null, developerProfile: { isNot: null } },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        tagline: true,
+        description: true,
+        verificationStatus: true,
+        city: { select: { id: true, name: true, slug: true } },
         developerProfile: {
-          include: {
+          select: {
+            id: true,
+            establishedYear: true,
+            completedProjects: true,
             projects: {
               where: { status: ListingStatus.PUBLISHED, deletedAt: null },
               include: { city: true, locality: true, media: true },
@@ -324,7 +448,13 @@ export class ProfessionalsService {
     }
     return this.prisma.$transaction(async (tx) => {
       const payment = await tx.rentPaymentRecord.create({
-        data: { rentalAgreementId, ...body },
+        data: {
+          rentalAgreementId,
+          paidAmount: body.paidAmount,
+          paymentMethod: body.paymentMethod,
+          referenceNumber: body.referenceNumber,
+          notes: body.notes,
+        },
       });
       const dueSchedule = await tx.rentSchedule.findFirst({
         where: { rentalAgreementId, status: 'DUE' },
@@ -351,7 +481,12 @@ export class ProfessionalsService {
       throw new ForbiddenException('Managed property belongs to another organisation');
     }
     return this.prisma.maintenanceRequest.create({
-      data: { managedPropertyId, ...body },
+      data: {
+        managedPropertyId,
+        title: body.title,
+        description: body.description,
+        reportedByName: body.reportedByName,
+      },
     });
   }
 
@@ -377,7 +512,14 @@ export class ProfessionalsService {
       include: {
         providers: {
           where: { isApproved: true },
-          include: { city: true },
+          select: {
+            id: true,
+            businessName: true,
+            slug: true,
+            description: true,
+            verificationStatus: true,
+            city: { select: { id: true, name: true, slug: true } },
+          },
         },
       },
     });
@@ -389,7 +531,13 @@ export class ProfessionalsService {
     userId?: string,
   ) {
     return this.prisma.serviceEnquiry.create({
-      data: { serviceProviderId, userId, ...body },
+      data: {
+        serviceProviderId,
+        userId,
+        contactName: body.contactName,
+        contactPhone: body.contactPhone,
+        notes: body.notes,
+      },
     });
   }
 }
@@ -399,19 +547,19 @@ export class ProfessionalsService {
 export class ProfessionalsController {
   constructor(private readonly professionals: ProfessionalsService) {}
 
-  @Public()
+  @ApiBearerAuth()
   @Get('agents')
   listAgents(@Query('cityId') cityId?: string) {
     return this.professionals.listAgents(cityId);
   }
 
-  @Public()
+  @ApiBearerAuth()
   @Get('agents/:slug')
   getAgent(@Param('slug') slug: string) {
     return this.professionals.getAgentProfile(slug);
   }
 
-  @Public()
+  @ApiBearerAuth()
   @Get('agencies')
   listAgencies(@Query('cityId') cityId?: string) {
     return this.professionals.listAgencies(cityId);
@@ -425,7 +573,7 @@ export class ProfessionalsController {
     return this.professionals.getAgencyAnalytics(user.activeOrganisation!.organisationId);
   }
 
-  @Public()
+  @ApiBearerAuth()
   @Get('agencies/:slug')
   getAgency(@Param('slug') slug: string) {
     return this.professionals.getAgencyProfile(slug);
@@ -457,22 +605,10 @@ export class ProfessionalsController {
   @Post('property-management/portfolio')
   addManagedProperty(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Body()
-    body: {
-      propertyId?: string;
-      ownerName: string;
-      ownerEmail: string;
-      managementFeePct?: number;
-      addressLine?: string;
-      postalCode?: string;
-      stateId?: string;
-      cityId?: string;
-      localityId?: string;
-      propertyType?: PropertyTypeCode;
-      category?: PropertyCategory;
-    },
+    @Body(new ZodValidationPipe(addManagedPropertySchema))
+    body: ReturnType<typeof addManagedPropertySchema.parse>,
   ) {
-    return this.professionals.createManagedProperty(user.activeOrganisation!.organisationId, body);
+    return this.professionals.createManagedProperty(user.activeOrganisation!.organisationId, body as never);
   }
 
   @ApiBearerAuth()
@@ -481,17 +617,9 @@ export class ProfessionalsController {
   @Post('property-management/:managedPropertyId/agreements')
   createAgreement(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('managedPropertyId') managedPropertyId: string,
-    @Body()
-    body: {
-      tenantName: string;
-      tenantEmail: string;
-      tenantPhone: string;
-      startDate: string;
-      endDate: string;
-      monthlyRent: number;
-      securityDeposit: number;
-    },
+    @Param('managedPropertyId', ParseUUIDPipe) managedPropertyId: string,
+    @Body(new ZodValidationPipe(createRentalAgreementSchema))
+    body: ReturnType<typeof createRentalAgreementSchema.parse>,
   ) {
     return this.professionals.createRentalAgreement(
       user.activeOrganisation!.organisationId,
@@ -506,8 +634,9 @@ export class ProfessionalsController {
   @Post('property-management/agreements/:agreementId/payments')
   recordRentPayment(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('agreementId') agreementId: string,
-    @Body() body: { paidAmount: number; paymentMethod: string; referenceNumber?: string; notes?: string },
+    @Param('agreementId', ParseUUIDPipe) agreementId: string,
+    @Body(new ZodValidationPipe(recordRentPaymentSchema))
+    body: ReturnType<typeof recordRentPaymentSchema.parse>,
   ) {
     return this.professionals.recordRentPayment(
       user.activeOrganisation!.organisationId,
@@ -522,8 +651,9 @@ export class ProfessionalsController {
   @Post('property-management/:managedPropertyId/maintenance')
   createMaintenance(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('managedPropertyId') managedPropertyId: string,
-    @Body() body: { title: string; description: string; reportedByName: string },
+    @Param('managedPropertyId', ParseUUIDPipe) managedPropertyId: string,
+    @Body(new ZodValidationPipe(createMaintenanceSchema))
+    body: ReturnType<typeof createMaintenanceSchema.parse>,
   ) {
     return this.professionals.createMaintenanceRequest(
       user.activeOrganisation!.organisationId,
@@ -538,13 +668,14 @@ export class ProfessionalsController {
   @Patch('property-management/maintenance/:requestId')
   updateMaintenance(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('requestId') requestId: string,
-    @Body() body: { status: MaintenanceStatus },
+    @Param('requestId', ParseUUIDPipe) requestId: string,
+    @Body(new ZodValidationPipe(updateMaintenanceStatusSchema))
+    body: ReturnType<typeof updateMaintenanceStatusSchema.parse>,
   ) {
     return this.professionals.updateMaintenanceStatus(
       user.activeOrganisation!.organisationId,
       requestId,
-      body.status,
+      body.status as MaintenanceStatus,
     );
   }
 
@@ -557,8 +688,9 @@ export class ProfessionalsController {
   @Public()
   @Post('home-services/:providerId/enquiry')
   enquireService(
-    @Param('providerId') providerId: string,
-    @Body() body: { contactName: string; contactPhone: string; notes: string },
+    @Param('providerId', ParseUUIDPipe) providerId: string,
+    @Body(new ZodValidationPipe(createServiceEnquirySchema))
+    body: ReturnType<typeof createServiceEnquirySchema.parse>,
   ) {
     return this.professionals.submitServiceEnquiry(providerId, body);
   }

@@ -5,7 +5,7 @@ import { cn } from '../lib/cn';
 
 export const Label = React.forwardRef<HTMLLabelElement, React.LabelHTMLAttributes<HTMLLabelElement>>(
   ({ className, ...props }, ref) => (
-    <label ref={ref} className={cn('block text-xs font-semibold tracking-wide text-[#101010] mb-1.5', className)} {...props} />
+    <label ref={ref} className={cn('block text-xs font-semibold text-[#262626] mb-1.5', className)} {...props} />
   ),
 );
 Label.displayName = 'Label';
@@ -20,8 +20,8 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(({ className
       ref={ref}
       aria-invalid={Boolean(error)}
       className={cn(
-        'flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm text-[#101010] placeholder:text-[#525252]/70 transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#F7F7F8] disabled:opacity-70',
-        error ? 'border-[#DC2626]' : 'border-[#E5E5E5] hover:border-[#737373]',
+        'flex h-10 w-full rounded-xl border bg-white px-3.5 py-2 text-sm text-[#101010] placeholder:text-[#616161] transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#F8F8F8] disabled:opacity-70',
+        error ? 'border-[#DC2626]' : 'border-[#E5E5E5] hover:border-[#A3A3A3]',
         className,
       )}
       {...props}
@@ -41,8 +41,8 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(({ 
       ref={ref}
       aria-invalid={Boolean(error)}
       className={cn(
-        'flex min-h-[88px] w-full rounded-md border bg-white px-3 py-2 text-sm text-[#101010] placeholder:text-[#525252]/70 transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#F7F7F8]',
-        error ? 'border-[#DC2626]' : 'border-[#E5E5E5] hover:border-[#737373]',
+        'flex min-h-[88px] w-full rounded-xl border bg-[#F8F8F8] focus:bg-white px-3.5 py-2.5 text-sm text-[#101010] placeholder:text-[#616161] transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#F8F8F8]',
+        error ? 'border-[#DC2626]' : 'border-[#E5E5E5] hover:border-[#A3A3A3]',
         className,
       )}
       {...props}
@@ -62,8 +62,8 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(({ classN
       ref={ref}
       aria-invalid={Boolean(error)}
       className={cn(
-        'flex h-10 w-full rounded-md border bg-white px-3 py-2 text-sm text-[#101010] transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#F7F7F8]',
-        error ? 'border-[#DC2626]' : 'border-[#E5E5E5] hover:border-[#737373]',
+        'flex h-10 w-full rounded-xl border bg-white px-3.5 py-2 text-sm text-[#101010] transition-colors focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-[#DC2626] disabled:cursor-not-allowed disabled:bg-[#F8F8F8]',
+        error ? 'border-[#DC2626]' : 'border-[#E5E5E5] hover:border-[#A3A3A3]',
         className,
       )}
       {...props}

@@ -25,7 +25,7 @@ test.describe('Phase 1 Agent-to-Agent B2B End-to-End Platform Verification', () 
     await expect(page.getByText('AGENT ON DEAL').first()).toBeVisible();
     await expect(page.getByRole('link', { name: 'Register as an Agent' }).first()).toBeVisible();
     // Header has "Agent Portal" link (desktop) pointing to localhost:3001
-    await expect(page.getByRole('link', { name: /Agent Portal/i }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /Agent Login/i }).first()).toBeVisible();
 
     // Consumer navigation entry points must not appear in active header navigation
     const header = page.locator('header');
@@ -42,7 +42,7 @@ test.describe('Phase 1 Agent-to-Agent B2B End-to-End Platform Verification', () 
     const slug = listJson.data?.[0]?.slug;
     expect(slug).toBeTruthy();
     await page.goto(`${QA_URLS.web}/properties/${slug}`);
-    await expect(page.getByText('Phase 1: Agent-to-Agent Collaboration Only')).toBeVisible();
+    await expect(page.getByText('Agent-to-Agent Collaboration Only')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Send Enquiry' })).toHaveCount(0);
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'phase1-public-landing.png'), fullPage: false });

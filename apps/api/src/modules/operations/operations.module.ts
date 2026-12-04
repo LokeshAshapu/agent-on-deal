@@ -25,6 +25,7 @@ import {
 import { PERMISSIONS, SystemRole } from '@aod/types';
 import {
   createReportSchema,
+  createReviewSchema,
   createSupportTicketSchema,
   moderateEntitySchema,
   presignVerificationUploadSchema,
@@ -112,7 +113,16 @@ export class OperationsService {
       }),
       this.prisma.project.findMany({
         where: { status: ListingStatus.PUBLISHED, deletedAt: null },
-        include: { developer: { include: { organisation: true } }, city: true, locality: true, media: true },
+        include: {
+          developer: {
+            include: {
+              organisation: { select: { id: true, name: true, slug: true, verificationStatus: true } },
+            },
+          },
+          city: true,
+          locality: true,
+          media: true,
+        },
         take: 4,
       }),
       this.prisma.locality.findMany({
@@ -122,7 +132,15 @@ export class OperationsService {
       }),
       this.prisma.organisation.findMany({
         where: { type: 'AGENCY', isFeatured: true, deletedAt: null },
-        include: { city: true, _count: { select: { listings: true, members: true } } },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          tagline: true,
+          verificationStatus: true,
+          city: { select: { id: true, name: true, slug: true } },
+          _count: { select: { listings: true, members: true } },
+        },
         take: 4,
       }),
       this.prisma.blogPost.findMany({ where: { status: CmsPublishStatus.PUBLISHED }, take: 4, orderBy: { publishedAt: 'desc' } }),
@@ -132,9 +150,9 @@ export class OperationsService {
 
     return {
       heroSection,
-      featuredProperties: featuredProperties.map(mapListingToSummary),
-      verifiedProperties: verifiedProperties.map(mapListingToSummary),
-      recentProperties: recentProperties.map(mapListingToSummary),
+      featuredProperties: featuredProperties.map((r) => mapListingToSummary(r, { includeCoordinates: false })),
+      verifiedProperties: verifiedProperties.map((r) => mapListingToSummary(r, { includeCoordinates: false })),
+      recentProperties: recentProperties.map((r) => mapListingToSummary(r, { includeCoordinates: false })),
       featuredProjects,
       popularLocalities,
       featuredAgencies,
@@ -697,14 +715,14 @@ export class OperationsController {
   @Post('reviews')
   submitReview(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Body() body: { agentUserId?: string; organisationId?: string; rating: number; title: string; body: string },
+    @Body(new ZodValidationPipe(createReviewSchema)) body: ReturnType<typeof createReviewSchema.parse>,
   ) {
     return this.ops['prisma'].review.create({
       data: {
         authorUserId: user.userId,
         agentUserId: body.agentUserId ?? null,
         organisationId: body.organisationId ?? null,
-        rating: Math.max(1, Math.min(5, Math.round(body.rating))),
+        rating: body.rating,
         title: body.title,
         body: body.body,
       },

@@ -164,10 +164,10 @@ export default function AgentOnboardingPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold tracking-tight text-[#101010]">
-            Agent Onboarding, Training &amp; RERA Verification
+            Agent Onboarding &amp; RERA Verification
           </h1>
           <p className="text-xs text-[#525252]">
-            Track training podcasts/assessments, statutory RERA verification, mentorship milestone progress, legal standing, and independent authorization separately.
+            Track statutory RERA verification, mentorship milestone progress, legal standing, and independent authorization separately.
           </p>
         </div>
         {overview && (
@@ -292,117 +292,6 @@ export default function AgentOnboardingPage() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Training Podcasts & Module Assessments */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-extrabold text-[#101010]">
-              3. Study Materials, Podcasts &amp; Post-Module Assessments
-            </h2>
-            <p className="text-xs text-[#525252]">
-              Complete audio/video modules and pass assessments to earn your initial platform ranking.
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          {(modules || []).map((mod) => {
-            const passed = Boolean(mod.progress?.passed);
-            const mediaDone = Boolean(mod.progress?.mediaCompleted);
-            const selectedMap = answersByModule[mod.id] || {};
-            const Icon =
-              mod.mediaType === 'AUDIO_PODCAST'
-                ? Headphones
-                : mod.mediaType === 'VIDEO_LESSON'
-                  ? Video
-                  : BookOpenCheck;
-
-            return (
-              <Card key={mod.id}>
-                <CardContent className="p-5 space-y-4">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <Badge tone="dark">{mod.code}</Badge>
-                        <Badge tone="neutral" className="inline-flex items-center gap-1">
-                          <Icon className="h-3 w-3" aria-hidden="true" />
-                          {mod.mediaType.replace(/_/g, ' ')} • {mod.durationMinutes} min
-                        </Badge>
-                      </div>
-                      <h3 className="text-base font-extrabold text-[#101010] pt-1">{mod.title}</h3>
-                      <p className="text-xs text-[#525252]">{mod.description}</p>
-                    </div>
-                    <Badge tone={passed ? 'success' : 'warning'}>
-                      {passed
-                        ? `PASSED (${mod.progress?.lastScorePct ?? 100}%)`
-                        : `Pass >= ${mod.passingScorePct}%`}
-                    </Badge>
-                  </div>
-
-                  <div className="rounded-lg border border-[#E5E5E5] bg-[#F7F7F8] p-3.5 text-xs space-y-2">
-                    <p className="font-bold text-[#101010]">Study Notes &amp; Briefing</p>
-                    <p className="whitespace-pre-line text-[#525252] leading-relaxed">{mod.studyNotes}</p>
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <Button
-                        size="sm"
-                        variant={mediaDone ? 'outline' : 'dark'}
-                        loading={completeMediaMut.isPending}
-                        onClick={() => completeMediaMut.mutate(mod.id)}
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        {mediaDone ? 'Study Material Completed' : 'Mark Study Material Completed'}
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 border-t border-[#E5E5E5] pt-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-[#525252]">
-                      Post-Module Qualification Assessment
-                    </p>
-                    <div className="space-y-3">
-                      {mod.questions.map((q, qIdx) => (
-                        <div key={q.id} className="rounded-lg border border-[#E5E5E5] p-3 text-xs space-y-2">
-                          <p className="font-bold text-[#101010]">
-                            Q{qIdx + 1}. {q.prompt}
-                          </p>
-                          <div className="space-y-1.5">
-                            {q.options.map((opt, optIdx) => (
-                              <label key={optIdx} className="flex items-start gap-2 cursor-pointer text-[#101010]">
-                                <input
-                                  type="radio"
-                                  name={`quiz-${mod.id}-${q.id}`}
-                                  checked={selectedMap[q.id] === optIdx}
-                                  onChange={() =>
-                                    setAnswersByModule((prev) => ({
-                                      ...prev,
-                                      [mod.id]: { ...(prev[mod.id] || {}), [q.id]: optIdx },
-                                    }))
-                                  }
-                                  className="mt-0.5 accent-[#991B1B]"
-                                />
-                                <span>{opt}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      loading={submitQuizMut.isPending}
-                      onClick={() => submitQuizMut.mutate(mod)}
-                    >
-                      Submit Assessment
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      </section>
     </div>
   );
 }

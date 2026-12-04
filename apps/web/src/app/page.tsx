@@ -6,17 +6,17 @@ import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
   Award,
-  BookOpenCheck,
   Building2,
   CheckCircle2,
   ChevronDown,
   GitCompareArrows,
   Handshake,
+  Lock,
   ShieldCheck,
-  Sparkles,
   UserCheck,
 } from 'lucide-react';
 import { Badge, Card, CardContent, buttonVariants } from '@aod/ui';
+import { DisclosurePreviewCard } from '@/components/disclosure-preview-card';
 import { apiClient } from '@/lib/store';
 
 interface HomepagePayload {
@@ -38,10 +38,11 @@ const ONBOARDING_TRACKS = [
     code: 'Track 1',
     title: 'New Agent Without Experience or RERA',
     badge: 'Guided Apprenticeship',
+    img: '/images/track-1-apprenticeship.jpg',
     steps: [
-      'Register & complete mandatory AOD audio/video podcasts + assessments',
-      'Receive initial platform ranking & RERA application guidance',
-      'Work under an approved Senior Agent Mentor (5 assisted deals milestone)',
+      'Register unified account & complete Agent On Deal ethics modules and assessments',
+      'Receive initial platform ranking & RERA application readiness guidance',
+      'Collaborate under an approved Senior Agent Mentor (5 assisted deals milestone)',
       'Upload verified RERA certificate before independent deal authorization',
     ],
   },
@@ -49,22 +50,24 @@ const ONBOARDING_TRACKS = [
     code: 'Track 2',
     title: 'Experienced Agent Without RERA',
     badge: 'Compliance Transition',
+    img: '/images/track-2-compliance.jpg',
     steps: [
-      'Declare prior market experience & complete assessment modules',
-      'Receive RERA certification preparation & verification support',
-      'Collaborate under Senior Mentor supervision until statutory RERA check',
-      'Track training, mentorship milestone, legal status & independent status separately',
+      'Submit market track record & complete Clean Core compliance verification',
+      'Receive statutory RERA registration & mandate documentation support',
+      'Operate cleanly across Partner Directory & supervised deal workflows',
+      'Track verification status and compliance audit logs transparently',
     ],
   },
   {
     code: 'Track 3',
     title: 'Experienced RERA-Registered Agent',
     badge: 'Direct Verification Path',
+    img: '/images/track-3-verified-rera.jpg',
     steps: [
-      'Submit active RERA registration number & private certificate upload',
-      'Complete AOD ethics, mandate & deal-room training assessments',
-      'Earn verified ranking tier upon Super Admin RERA approval',
-      'Submit property enquiries, buyer requirements & close collaborative deals independently',
+      'Submit active RERA registration number, Gov ID & private certificate upload',
+      'Earn verified ranking tier upon Super Admin Clean Core approval',
+      'Operate both Seller Inventory and Buyer Requirement mandates from one account',
+      'Unlock partner contacts on accepted matches while confidential details stay locked',
     ],
   },
 ];
@@ -72,29 +75,30 @@ const ONBOARDING_TRACKS = [
 const DEAL_LIFECYCLE_STEPS = [
   {
     icon: ShieldCheck,
-    title: '1. Agent Intake & Checklists',
-    desc: 'Agents submit verified Property Sale/Lease Enquiries (with property-type checklist + seller commission mandate) and validated Buyer/Tenant Requirements (with genuinity check + buyer mandate). Seller & buyer contacts never create customer accounts.',
+    title: '1. Unified Agent Intake',
+    desc: 'Every approved agent submits verified Sell Inventory and Buyer Requirement briefs from one account—never exposing client PII publicly.',
   },
   {
     icon: GitCompareArrows,
-    title: '2. Configurable 10–20% Matching',
-    desc: 'Matches verified properties with verified buyer requirements using admin-configurable 10%–20% price tolerance, purpose, property type, city/localities & size—surfacing transparent compatibility scores, matching reasons & differences.',
+    title: '2. Compatibility Scoring',
+    desc: 'Automated compatibility matching ranks city, locality, budget band, and property configuration with transparent match reasons.',
   },
   {
     icon: Handshake,
-    title: '3. Authorized Deal Room & Agreed Splits',
-    desc: 'Matched agents accept/reject collaborations, message securely inside authorized Deal Rooms, log negotiation terms & party coordination, and mutually record deal-specific commission-sharing percentages.',
+    title: '3. Partner Collaboration',
+    desc: 'Mutual match acceptance unlocks verified partner agent identity, phone/email contact, commission share, and live B2B messaging.',
   },
   {
-    icon: Award,
-    title: '4. Advance, Registration & Settlement',
-    desc: 'Upload advance receipts for verification, schedule or log delayed registration milestones, verify bank-transfer commission proofs, calculate payouts strictly from agreed deal splits, or handle failed-deal reopening & inter-agent disputes.',
+    icon: Lock,
+    title: '4. Confidential Vault Lock',
+    desc: 'Exact street addresses, unit numbers, coordinates, and legal documents stay permanently protected until an approved client policy exists.',
   },
 ];
 
 export default function AgentNetworkLandingPage() {
   const [openFaqId, setOpenFaqId] = React.useState<string | null>(null);
-  const businessUrl = process.env.NEXT_PUBLIC_BUSINESS_URL || 'http://localhost:3001';
+  const [selectedPathway, setSelectedPathway] = React.useState<'ALL' | 'SELL' | 'BUY' | 'RERA'>('ALL');
+  const businessUrl = '/workspace';
 
   const { data: homepage } = useQuery({
     queryKey: ['homepage'],
@@ -102,94 +106,176 @@ export default function AgentNetworkLandingPage() {
   });
 
   return (
-    <main>
-      {/* Hero Band — Exclusive Phase 1 Agent-to-Agent Network */}
-      <section className="border-b border-[#E5E5E5] bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
-            <div className="lg:col-span-7 space-y-5">
-              <Badge tone="red">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                Phase 1 • Agent-to-Agent B2B Collaboration Platform
-              </Badge>
-              <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#101010] sm:text-5xl">
-                Qualified Real-Estate Agents Collaborating to Close Verified Deals
-              </h1>
-              <p className="max-w-2xl text-base leading-relaxed text-[#525252] sm:text-lg">
-                AGENT ON DEAL connects RERA-verified consultants, mentored newcomers, and experienced brokerages in one
-                trusted B2B workspace—protecting seller and buyer mandates while streamlining matching, negotiation,
-                registration, and commission settlement.
+    <main className="bg-white text-[#101010]">
+      {/* Reference Editorial Hero + Overhanging White Module */}
+      <section className="mx-auto max-w-7xl px-4 pt-3 pb-8 sm:px-6 lg:px-8">
+        <div className="relative flex min-h-[400px] flex-col justify-between overflow-hidden rounded-[12px] bg-[#111111] sm:min-h-[460px] lg:min-h-[500px]">
+          <img
+            src="/images/hero-villa.png"
+            alt="Architectural glass villa backdrop representing verified real estate partnerships"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[rgba(5,10,8,0.86)] via-[rgba(5,10,8,0.52)] to-[rgba(5,10,8,0.34)]" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/55 via-transparent to-black/20" />
+
+          <div className="relative z-10 my-auto flex flex-col justify-between gap-6 p-6 pb-28 sm:p-12 sm:pb-36 lg:flex-row lg:items-end lg:p-14">
+            <div className="max-w-2xl space-y-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[2px] text-white/95">
+                Agent-to-Agent Collaboration Network
               </p>
-              <div className="flex flex-wrap items-center gap-3 pt-2">
-                <Link href="/auth/register" className={buttonVariants({ size: 'lg', variant: 'primary' })}>
-                  Register as an Agent <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-                <Link href="/auth/login" className={buttonVariants({ size: 'lg', variant: 'dark' })}>
-                  Agent Login
-                </Link>
-                <a href={businessUrl} className={buttonVariants({ size: 'lg', variant: 'outline' })}>
-                  Open Agent Portal
-                </a>
-              </div>
+              <h1 className="text-4xl font-medium leading-[1.08] tracking-[-0.03em] text-white sm:text-[54px] lg:text-[62px]">
+                Verified agents.
+                <br />
+                Structured deal flow.
+              </h1>
+              <p className="max-w-xl text-sm leading-relaxed text-white/90 sm:text-[17px]">
+                Qualified real-estate agents collaborating to close verified deals—protecting seller &amp; buyer
+                mandates with progressive disclosure.
+              </p>
             </div>
 
-            <div className="lg:col-span-5">
-              <Card className="bg-[#181818] text-white border-[#222222]">
-                <CardContent className="p-6 space-y-4">
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#F87171]">
-                      Eligibility &amp; Compliance Separation
-                    </span>
-                    <BookOpenCheck className="h-4 w-4 text-[#F87171]" aria-hidden="true" />
-                  </div>
-                  <ul className="space-y-3 text-xs text-white/85">
-                    <li className="flex items-start gap-2.5">
-                      <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>
-                        <strong className="text-white">Structured Training &amp; Rankings:</strong> Study podcasts, modules &amp; scored assessments before participating.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>
-                        <strong className="text-white">RERA Never Bypassed:</strong> Five assisted deals marks the mentorship milestone; statutory RERA certification stays strictly verified where required.
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>
-                        <strong className="text-white">Deal-Specific Commission Terms:</strong> Collaborating agents explicitly agree sharing ratios on every deal prior to verified bank settlement.
-                      </span>
-                    </li>
-                  </ul>
-                </CardContent>
-              </Card>
+            <div className="hidden max-w-[290px] pb-4 text-left text-white/95 lg:block">
+              <p className="text-[10px] font-semibold uppercase tracking-[1.2px] text-[#FCA5A5]">
+                Single Unified Account Rule
+              </p>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-white/90">
+                One approved agent account handles both Sell Inventory and Buyer Requirement mandates cleanly.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Overhanging White B2B Entry Bar (Adapted from Reference LandingPage Hero Card) */}
+        <div className="relative z-20 mx-2 -mt-20 sm:mx-8 sm:-mt-28 lg:mx-12">
+          <div className="inline-flex flex-wrap overflow-hidden rounded-t-[8px] bg-white shadow-xs">
+            {[
+              { id: 'ALL' as const, label: 'Unified Agent Workspace' },
+              { id: 'SELL' as const, label: 'Sell Inventory Mandates' },
+              { id: 'BUY' as const, label: 'Buyer Requirement Briefs' },
+              { id: 'RERA' as const, label: 'RERA Verification' },
+            ].map((tab) => {
+              const active = selectedPathway === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setSelectedPathway(tab.id)}
+                  className={`relative px-5 py-3.5 text-xs sm:text-[14px] transition-colors ${
+                    active ? 'font-semibold text-[#DC2626]' : 'font-medium text-[#525252] hover:text-[#101010]'
+                  }`}
+                >
+                  {tab.label}
+                  {active && <span className="absolute bottom-0 left-5 right-5 h-[3px] bg-[#DC2626]" />}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 items-center gap-4 rounded-[8px] rounded-tl-none border border-[#E5E5E5] bg-white p-5 shadow-[0px_12px_32px_0px_rgba(0,0,0,0.09)] lg:grid-cols-12">
+            <div className="lg:col-span-6 space-y-1">
+              <p className="text-[10px] font-semibold uppercase tracking-[1px] text-[#525252]">
+                {selectedPathway === 'SELL'
+                  ? 'Seller Hat · Confidential Vault Isolated'
+                  : selectedPathway === 'BUY'
+                    ? 'Buyer Hat · Privacy Protected'
+                    : selectedPathway === 'RERA'
+                      ? 'Clean Core Governance'
+                      : 'Unified B2B Qualification'}
+              </p>
+              <p className="text-sm sm:text-[15px] font-semibold text-[#101010]">
+                {selectedPathway === 'SELL'
+                  ? 'Publish verified property mandates with exact street/unit details kept confidential.'
+                  : selectedPathway === 'BUY'
+                    ? 'Submit multi-locality buyer demand briefs and discover scored partner opportunities.'
+                    : selectedPathway === 'RERA'
+                      ? 'Upload RERA & government credentials privately for Super Admin review in minutes.'
+                      : 'Register once to manage inventory, buyer requirements, partner collaborations & Deal Rooms.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 lg:col-span-6">
+              <Link
+                href="/auth/register"
+                className={buttonVariants({ size: 'md', variant: 'primary', className: 'rounded-[6px]' })}
+              >
+                Register as an Agent <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link href="/auth/login" className={buttonVariants({ size: 'md', variant: 'dark', className: 'rounded-[6px]' })}>
+                Agent Login
+              </Link>
             </div>
           </div>
         </div>
       </section>
 
-      <div className="mx-auto max-w-7xl space-y-16 px-4 py-14 sm:px-6 lg:px-8">
-        {/* 3 Mandatory Onboarding Tracks */}
-        <section id="tracks" className="space-y-6">
+      <div className="mx-auto max-w-7xl space-y-16 px-4 py-10 sm:px-6 lg:px-8">
+        {/* 4-Card Quick Value Strip (Reference Layout) */}
+        <section id="workflow" className="scroll-mt-24 space-y-6">
           <div className="max-w-2xl">
-            <h2 className="text-2xl font-extrabold tracking-tight text-[#101010]">
-              Three Structured Agent Onboarding Tracks
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#DC2626]">
+              Controlled Progressive Disclosure
+            </p>
+            <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#101010] sm:text-3xl">
+              Verified Agent-to-Agent Transaction Lifecycle
             </h2>
-            <p className="mt-1 text-sm text-[#525252]">
-              Every consultant enters through a qualification pathway aligned with their experience and RERA status.
+            <p className="mt-1 text-xs sm:text-sm text-[#525252]">
+              From unified seller &amp; buyer intake to compatibility scoring and protected partner collaboration.
             </p>
           </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {DEAL_LIFECYCLE_STEPS.map((step) => {
+              const Icon = step.icon;
+              return (
+                <Card key={step.title} className="hover:border-[#A3A3A3] transition-colors">
+                  <CardContent className="p-5 space-y-3">
+                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#FEF2F2] text-[#DC2626]">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <h3 className="text-sm font-bold text-[#101010]">{step.title}</h3>
+                    <p className="text-xs leading-relaxed text-[#525252]">{step.desc}</p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 3 Structured Agent Onboarding Tracks with Reference Editorial Card Photography */}
+        <section id="tracks" className="scroll-mt-24 space-y-6">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+            <div className="max-w-2xl">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#DC2626]">
+                Structured Qualification Pathways
+              </p>
+              <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#101010] sm:text-3xl">
+                Three Agent Onboarding Tracks
+              </h2>
+              <p className="mt-1 text-xs sm:text-sm text-[#525252]">
+                Every consultant enters through a clear verification workflow aligned with RERA compliance.
+              </p>
+            </div>
+            <Link href="/agents" className="text-xs font-semibold text-[#DC2626] hover:underline">
+              Explore verified agents →
+            </Link>
+          </div>
+
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
             {ONBOARDING_TRACKS.map((t) => (
-              <Card key={t.code} className="h-full">
-                <CardContent className="p-6 space-y-4">
-                  <div className="flex items-center justify-between">
+              <Card key={t.code} className="overflow-hidden hover:border-[#A3A3A3] transition-colors">
+                <div className="h-44 overflow-hidden bg-[#111111]">
+                  <img
+                    src={t.img}
+                    alt={t.title}
+                    className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+                  />
+                </div>
+                <CardContent className="space-y-3.5 p-5">
+                  <div className="flex items-center justify-between gap-2">
                     <Badge tone="dark">{t.code}</Badge>
                     <Badge tone="red">{t.badge}</Badge>
                   </div>
-                  <h3 className="text-base font-extrabold text-[#101010]">{t.title}</h3>
-                  <ul className="space-y-2 text-xs text-[#525252] list-disc pl-4">
+                  <h3 className="text-base font-bold text-[#101010] leading-snug">{t.title}</h3>
+                  <ul className="space-y-1.5 text-xs text-[#525252] list-disc pl-4">
                     {t.steps.map((s) => (
                       <li key={s}>{s}</li>
                     ))}
@@ -200,121 +286,93 @@ export default function AgentNetworkLandingPage() {
           </div>
         </section>
 
-        {/* Agent-to-Agent Transaction Lifecycle */}
-        <section id="workflow" className="space-y-6">
-          <div className="max-w-2xl">
-            <h2 className="text-2xl font-extrabold tracking-tight text-[#101010]">
-              Verified Agent-to-Agent Transaction Lifecycle
-            </h2>
-            <p className="mt-1 text-sm text-[#525252]">
-              From seller/buyer mandate capture to 10%–20% tolerance matching and commission settlement.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {DEAL_LIFECYCLE_STEPS.map((step) => {
-              const Icon = step.icon;
-              return (
-                <Card key={step.title} className="bg-white">
-                  <CardContent className="p-5 space-y-3">
-                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-[#FEF2F2] text-[#991B1B]">
-                      <Icon className="h-5 w-5" aria-hidden="true" />
-                    </div>
-                    <h3 className="text-sm font-extrabold text-[#101010]">{step.title}</h3>
-                    <p className="text-xs leading-relaxed text-[#525252]">{step.desc}</p>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Featured Partner Brokerages & FAQs */}
-        {homepage && (homepage.featuredAgencies.length > 0 || homepage.faqs.length > 0) && (
-          <section className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-            <div className="lg:col-span-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-extrabold text-[#101010]">Verified Partner Brokerages</h2>
-                <Link href="/agencies" className="text-xs font-bold text-[#991B1B] hover:underline">
-                  View directory
+        {/* Reference #111111 Dark Business Workspace Preview Band */}
+        <section className="rounded-[12px] bg-[#111111] p-7 text-white sm:p-10">
+          <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-6">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#FCA5A5]">
+                Agent On Deal Clean Core B2B Workspace
+              </p>
+              <h2 className="text-2xl font-bold tracking-tight sm:text-4xl leading-tight">
+                Your mandates. Your requirements. One powerful workspace.
+              </h2>
+              <p className="text-xs sm:text-sm leading-relaxed text-[#D4D4D8]">
+                Manage Seller Inventory, Buyer Demand Briefs, compatibility scoring, and partner chat
+                from a single verified agent identity—with confidential property data strictly protected.
+              </p>
+              <div className="flex flex-wrap gap-3 pt-2">
+                <a
+                  href={businessUrl}
+                  className={buttonVariants({ size: 'md', variant: 'primary', className: 'rounded-[6px]' })}
+                >
+                  Open Agent Workspace <ArrowRight className="h-4 w-4" />
+                </a>
+                <Link
+                  href="/auth/register"
+                  className={buttonVariants({ size: 'md', variant: 'outlineDark', className: 'rounded-[6px]' })}
+                >
+                  Create Agent Account
                 </Link>
-              </div>
-              <div className="space-y-3">
-                {homepage.featuredAgencies.map((agency) => (
-                  <Link key={agency.id} href={`/agencies/${agency.slug}`} className="block">
-                    <Card className="hover:border-[#101010] transition-colors">
-                      <CardContent className="flex items-center justify-between p-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#181818] text-white">
-                            <Building2 className="h-5 w-5" aria-hidden="true" />
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-bold text-[#101010]">{agency.name}</span>
-                              {agency.verificationStatus === 'VERIFIED' && (
-                                <CheckCircle2 className="h-4 w-4 text-[#16A34A]" aria-label="Verified agency" />
-                              )}
-                            </div>
-                            <p className="text-xs text-[#525252]">{agency.tagline || agency.city?.name}</p>
-                          </div>
-                        </div>
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#525252]">
-                          <UserCheck className="h-3.5 w-3.5 text-[#991B1B]" aria-hidden="true" />
-                          {agency._count.members} agents
-                        </span>
-                      </CardContent>
-                    </Card>
-                  </Link>
-                ))}
               </div>
             </div>
 
-            <div className="lg:col-span-6 space-y-4">
-              <h2 className="text-xl font-extrabold text-[#101010]">Frequently Asked Questions</h2>
-              <div className="space-y-2">
-                {homepage.faqs.map((faq) => {
-                  const open = openFaqId === faq.id;
-                  return (
-                    <div key={faq.id} className="rounded-xl border border-[#E5E5E5] bg-white">
-                      <button
-                        type="button"
-                        onClick={() => setOpenFaqId(open ? null : faq.id)}
-                        className="flex w-full items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-[#101010] cursor-pointer"
-                      >
-                        <span>{faq.question}</span>
-                        <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
-                      </button>
-                      {open && <p className="border-t border-[#E5E5E5] px-4 py-3 text-xs leading-relaxed text-[#525252]">{faq.answer}</p>}
-                    </div>
-                  );
-                })}
-              </div>
+            <div className="lg:col-span-6">
+              <DisclosurePreviewCard />
+            </div>
+          </div>
+        </section>
+
+        {/* Frequently Asked Questions */}
+        {homepage && homepage.faqs.length > 0 && (
+          <section className="space-y-4">
+            <div className="max-w-2xl">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#DC2626]">
+                Platform &amp; Compliance
+              </p>
+              <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#101010]">Frequently Asked Questions</h2>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {homepage.faqs.map((faq) => {
+                const open = openFaqId === faq.id;
+                return (
+                  <div key={faq.id} className="rounded-2xl border border-[#E5E5E5] bg-white self-start">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaqId(open ? null : faq.id)}
+                      className="flex w-full items-center justify-between px-5 py-4 text-left text-sm font-bold text-[#101010] cursor-pointer"
+                    >
+                      <span>{faq.question}</span>
+                      <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+                    </button>
+                    {open && (
+                      <p className="border-t border-[#F1F1F1] px-5 py-3.5 text-xs leading-relaxed text-[#525252]">
+                        {faq.answer}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
         )}
 
-        {/* Ecosystem CTA Banner */}
-        <section className="rounded-2xl bg-[#101010] p-8 text-white sm:p-10">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+        {/* Reference Crimson Red Bottom CTA Banner */}
+        <section className="rounded-[10px] bg-[#DC2626] p-8 text-white sm:p-12">
+          <div className="flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
             <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#F87171]">
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                For Verified Consultants, New Entrants &amp; Senior Mentors
-              </div>
-              <h2 className="mt-2 text-2xl font-extrabold sm:text-3xl">
-                Qualify your track and collaborate inside AGENT ON DEAL
+              <h2 className="text-2xl font-semibold tracking-tight sm:text-[34px]">
+                Verified mandates. Trusted partner deals.
               </h2>
-              <p className="mt-2 text-sm text-white/80">
-                Complete your onboarding curriculum, verify RERA credentials, match qualified enquiries, and settle negotiated commissions cleanly.
+              <p className="mt-2 text-xs sm:text-[15px] text-white">
+                Create one unified agent account to submit inventory, register buyer briefs, and collaborate cleanly.
               </p>
             </div>
-            <div className="flex flex-wrap gap-3">
-              <Link href="/auth/register" className={buttonVariants({ size: 'lg', variant: 'primary' })}>
-                Start Agent Registration
-              </Link>
-              <a href={businessUrl} className={buttonVariants({ size: 'lg', variant: 'outlineDark' })}>
-                Open Agent Portal
-              </a>
-            </div>
+            <Link
+              href="/auth/register"
+              className="inline-flex shrink-0 items-center gap-3 rounded-[6px] bg-white px-7 py-4 text-[15px] font-semibold text-[#DC2626] hover:bg-[#FAFAFA] transition-colors"
+            >
+              Start Agent Registration <ArrowRight className="h-4 w-4 text-[#DC2626]" />
+            </Link>
           </div>
         </section>
       </div>

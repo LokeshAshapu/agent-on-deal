@@ -10,6 +10,7 @@ import {
   Module,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   Query,
@@ -25,7 +26,12 @@ import {
 } from '@prisma/client';
 import { PERMISSIONS, SystemRole } from '@aod/types';
 import {
+  createFloorAndUnitsSchema,
+  createProjectBuildingSchema,
+  createProjectPhaseSchema,
+  createProjectSchema,
   createUnitReservationSchema,
+  registerChannelPartnerSchema,
   transitionUnitStatusSchema,
   type CreateUnitReservationInput,
   type TransitionUnitStatusInput,
@@ -58,7 +64,11 @@ export class ProjectsService {
         ...(query.q ? { name: { contains: query.q, mode: 'insensitive' } } : {}),
       },
       include: {
-        developer: { include: { organisation: true } },
+        developer: {
+          include: {
+            organisation: { select: { id: true, name: true, slug: true, verificationStatus: true } },
+          },
+        },
         city: true,
         locality: true,
         media: { orderBy: { sortOrder: 'asc' } },
@@ -84,7 +94,11 @@ export class ProjectsService {
     const project = await this.prisma.project.findUnique({
       where: { slug },
       include: {
-        developer: { include: { organisation: true } },
+        developer: {
+          include: {
+            organisation: { select: { id: true, name: true, slug: true, verificationStatus: true } },
+          },
+        },
         city: { include: { state: true } },
         locality: true,
         media: { orderBy: { sortOrder: 'asc' } },
@@ -111,7 +125,9 @@ export class ProjectsService {
         },
       },
     });
-    if (!project || project.deletedAt) throw new NotFoundException('Project not found');
+    if (!project || project.deletedAt || project.status !== ListingStatus.PUBLISHED) {
+      throw new NotFoundException('Published project not found');
+    }
     return project;
   }
 
@@ -231,7 +247,12 @@ export class ProjectsService {
       throw new ForbiddenException('Project belongs to another developer organisation');
     }
     return this.prisma.projectPhase.create({
-      data: { projectId, ...body },
+      data: {
+        projectId,
+        name: body.name,
+        phaseCode: body.phaseCode,
+        reraNumber: body.reraNumber,
+      },
     });
   }
 
@@ -249,7 +270,7 @@ export class ProjectsService {
       throw new ForbiddenException('Phase belongs to another developer organisation');
     }
     return this.prisma.building.create({
-      data: { phaseId, ...body },
+      data: { phaseId, name: body.name, code: body.code, totalFloors: body.totalFloors },
     });
   }
 
@@ -530,30 +551,17 @@ export class ProjectsController {
   @Post('projects')
   createProject(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Body()
-    body: {
-      name: string;
-      category: PropertyCategory;
-      cityId: string;
-      localityId: string;
-      addressLine: string;
-      description: string;
-      reraNumber?: string;
-      constructionStatus?: ConstructionStatus;
-      minPrice?: number;
-      maxPrice?: number;
-      highlights?: string[];
-      amenities?: string[];
-    },
+    @Body(new ZodValidationPipe(createProjectSchema))
+    body: ReturnType<typeof createProjectSchema.parse>,
   ) {
-    return this.projects.createProject(user.activeOrganisation!.organisationId, user.userId, body);
+    return this.projects.createProject(user.activeOrganisation!.organisationId, user.userId, body as never);
   }
 
   @ApiBearerAuth()
   @RequireOrgContext()
   @RequirePermissions(PERMISSIONS.PROJECT_MANAGE)
   @Post('projects/:projectId/submit')
-  submitProject(@CurrentUser() user: AuthenticatedRequestUser, @Param('projectId') projectId: string) {
+  submitProject(@CurrentUser() user: AuthenticatedRequestUser, @Param('projectId', ParseUUIDPipe) projectId: string) {
     return this.projects.submitProject(user.activeOrganisation!.organisationId, user.userId, projectId);
   }
 
@@ -563,8 +571,9 @@ export class ProjectsController {
   @Post('projects/:projectId/phases')
   createPhase(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('projectId') projectId: string,
-    @Body() body: { name: string; phaseCode: string; reraNumber?: string },
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Body(new ZodValidationPipe(createProjectPhaseSchema))
+    body: ReturnType<typeof createProjectPhaseSchema.parse>,
   ) {
     return this.projects.createPhase(user.activeOrganisation!.organisationId, projectId, body);
   }
@@ -575,8 +584,9 @@ export class ProjectsController {
   @Post('projects/phases/:phaseId/buildings')
   createBuilding(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('phaseId') phaseId: string,
-    @Body() body: { name: string; code: string; totalFloors: number },
+    @Param('phaseId', ParseUUIDPipe) phaseId: string,
+    @Body(new ZodValidationPipe(createProjectBuildingSchema))
+    body: ReturnType<typeof createProjectBuildingSchema.parse>,
   ) {
     return this.projects.createBuilding(user.activeOrganisation!.organisationId, phaseId, body);
   }
@@ -587,23 +597,10 @@ export class ProjectsController {
   @Post('projects/:projectId/buildings/:buildingId/units')
   createFloorAndUnits(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('projectId') projectId: string,
-    @Param('buildingId') buildingId: string,
-    @Body()
-    body: {
-      floorNumber: number;
-      label: string;
-      unitType: {
-        name: string;
-        bhkConfig: string;
-        bedrooms: number;
-        bathrooms: number;
-        carpetAreaSqFt: number;
-        builtUpAreaSqFt: number;
-        basePrice: number;
-      };
-      unitNumbers: string[];
-    },
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('buildingId', ParseUUIDPipe) buildingId: string,
+    @Body(new ZodValidationPipe(createFloorAndUnitsSchema))
+    body: ReturnType<typeof createFloorAndUnitsSchema.parse>,
   ) {
     return this.projects.createFloorAndUnits(
       user.activeOrganisation!.organisationId,
@@ -627,7 +624,7 @@ export class ProjectsController {
   @Patch('units/:unitId/status')
   transitionUnitStatus(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('unitId') unitId: string,
+    @Param('unitId', ParseUUIDPipe) unitId: string,
     @Body(new ZodValidationPipe(transitionUnitStatusSchema)) dto: TransitionUnitStatusInput,
   ) {
     return this.projects.transitionUnitStatus(unitId, user, dto);
@@ -647,7 +644,8 @@ export class ProjectsController {
   @Post('projects/channel-partners')
   registerPartner(
     @CurrentUser() user: AuthenticatedRequestUser,
-    @Body() body: { agencyOrganisationId: string; commissionPct: number; approvalStatus?: string },
+    @Body(new ZodValidationPipe(registerChannelPartnerSchema))
+    body: ReturnType<typeof registerChannelPartnerSchema.parse>,
   ) {
     return this.projects.registerChannelPartner(user.activeOrganisation!.organisationId, body);
   }
