@@ -1112,14 +1112,17 @@ export class AuthService {
             },
           });
 
-          const roleRecord = await tx.role.findUnique({
+          const roleRecord = await tx.role.upsert({
             where: { code: SystemRole.INDEPENDENT_AGENT },
+            update: {},
+            create: {
+              code: SystemRole.INDEPENDENT_AGENT,
+              name: 'Independent Agent',
+            },
           });
-          if (roleRecord) {
-            await tx.userRole.create({
-              data: { userId: user.id, roleId: roleRecord.id },
-            });
-          }
+          await tx.userRole.create({
+            data: { userId: user.id, roleId: roleRecord.id },
+          });
 
           await tx.agentProfile.create({
             data: {
@@ -1134,6 +1137,21 @@ export class AuthService {
         });
         userId = createdUser.id;
       }
+    }
+
+    const roleCount = await this.prisma.userRole.count({ where: { userId } });
+    if (roleCount === 0) {
+      const roleRecord = await this.prisma.role.upsert({
+        where: { code: SystemRole.INDEPENDENT_AGENT },
+        update: {},
+        create: {
+          code: SystemRole.INDEPENDENT_AGENT,
+          name: 'Independent Agent',
+        },
+      });
+      await this.prisma.userRole.create({
+        data: { userId, roleId: roleRecord.id },
+      });
     }
 
     await this.prisma.user.update({
