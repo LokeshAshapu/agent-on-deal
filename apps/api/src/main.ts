@@ -18,11 +18,17 @@ async function bootstrap() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cookieParser());
 
-  const allowedOrigins = (
-    process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001,http://localhost:3002'
-  )
-    .split(',')
-    .map((o) => o.trim());
+  const allowedOrigins = Array.from(
+    new Set(
+      [
+        ...(process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001,http://localhost:3002').split(','),
+        process.env.WEB_APP_URL || '',
+        process.env.NEXT_PUBLIC_WEB_URL || '',
+      ]
+        .map((o) => o.trim().replace(/\/$/, ''))
+        .filter(Boolean),
+    ),
+  );
 
   app.enableCors({
     origin: allowedOrigins,

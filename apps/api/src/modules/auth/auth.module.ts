@@ -1178,13 +1178,19 @@ export class AuthController {
   ) {}
 
   private assertTrustedOrigin(req: Request) {
-    const origin = req.headers.origin;
+    const origin = req.headers.origin?.trim().replace(/\/$/, '');
     if (!origin) return;
-    const allowed = (
-      process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001,http://localhost:3002'
-    )
-      .split(',')
-      .map((s) => s.trim());
+    const allowed = Array.from(
+      new Set(
+        [
+          ...(process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:3001,http://localhost:3002').split(','),
+          process.env.WEB_APP_URL || '',
+          process.env.NEXT_PUBLIC_WEB_URL || '',
+        ]
+          .map((s) => s.trim().replace(/\/$/, ''))
+          .filter(Boolean),
+      ),
+    );
     if (!allowed.includes(origin)) {
       throw new ForbiddenException({ code: 'CSRF_ORIGIN_BLOCKED', message: 'Untrusted request origin' });
     }
