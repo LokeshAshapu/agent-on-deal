@@ -2,6 +2,8 @@ import type { ApiResponse, PaginationMeta } from '@aod/types';
 import { io, type Socket } from 'socket.io-client';
 import { createCoreApi } from './core';
 
+declare const process: { env: Record<string, string | undefined> } | undefined;
+
 export * from './core';
 
 const RETRYABLE_METHODS = new Set(['GET', 'HEAD']);
@@ -38,11 +40,7 @@ export class AodApiClient {
   readonly core: ReturnType<typeof createCoreApi>;
 
   constructor(config: ApiClientConfig = {}) {
-    const envApiUrl =
-      typeof globalThis !== 'undefined'
-        ? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-            ?.NEXT_PUBLIC_API_URL
-        : undefined;
+    const envApiUrl = typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_API_URL : undefined;
     this.baseUrl = (config.baseUrl || envApiUrl || 'http://localhost:4000/api/v1').replace(/\/$/, '');
     this.getAccessToken = config.getAccessToken;
     this.onTokensRefreshed = config.onTokensRefreshed;
@@ -186,11 +184,7 @@ export class AodApiClient {
 }
 
 export function createRealtimeSocket(accessToken: string, socketUrl?: string): Socket {
-  const envSocketUrl =
-    typeof globalThis !== 'undefined'
-      ? (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env
-          ?.NEXT_PUBLIC_SOCKET_URL
-      : undefined;
+  const envSocketUrl = typeof process !== 'undefined' ? process.env.NEXT_PUBLIC_SOCKET_URL : undefined;
   const target = (socketUrl || envSocketUrl || 'http://localhost:4000').replace(/\/$/, '');
   return io(`${target}/realtime`, {
     auth: { token: accessToken },

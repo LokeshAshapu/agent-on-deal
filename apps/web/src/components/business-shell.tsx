@@ -85,7 +85,7 @@ function BusinessAuthGate({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     if (!accessToken) return;
-    const socket = createRealtimeSocket(accessToken);
+    const socket = createRealtimeSocket(accessToken, process.env.NEXT_PUBLIC_SOCKET_URL);
     socket.on('lead.created', (lead: { customerName?: string }) => {
       setLiveToast(`New lead received: ${lead.customerName || 'Prospective buyer'}`);
     });

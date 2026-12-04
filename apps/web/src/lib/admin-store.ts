@@ -19,6 +19,7 @@ export const useAdminStore = create<AdminStore>((set) => ({
 }));
 
 export const adminApi = new AodApiClient({
+  baseUrl: process.env.NEXT_PUBLIC_API_URL,
   getAccessToken: () => useAdminStore.getState().accessToken,
   onTokensRefreshed: (token) => useAdminStore.getState().setAccessToken(token),
   onUnauthorized: () => useAdminStore.getState().setSession(null, null),

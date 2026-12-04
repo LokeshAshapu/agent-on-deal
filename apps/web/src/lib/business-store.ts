@@ -31,6 +31,7 @@ export const useBusinessStore = create<BusinessStore>((set) => ({
 }));
 
 export const businessApi = new AodApiClient({
+  baseUrl: process.env.NEXT_PUBLIC_API_URL,
   getAccessToken: () => useBusinessStore.getState().accessToken,
   onTokensRefreshed: (token) => useBusinessStore.getState().setAccessToken(token),
   onUnauthorized: () => useBusinessStore.getState().setSession(null, null),

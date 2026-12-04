@@ -51,6 +51,7 @@ export const useMarketplaceStore = create<MarketplaceStore>()(
 );
 
 export const apiClient = new AodApiClient({
+  baseUrl: process.env.NEXT_PUBLIC_API_URL,
   getAccessToken: () => useMarketplaceStore.getState().accessToken,
   onTokensRefreshed: (token) => useMarketplaceStore.getState().setAccessToken(token),
   onUnauthorized: () => useMarketplaceStore.getState().setSession(null, null),
