@@ -1191,10 +1191,11 @@ export class AuthController {
   }
 
   private setRefreshCookie(res: Response, rawRefresh: string) {
+    const isSecure = process.env.COOKIE_SECURE === 'true';
     res.cookie(REFRESH_COOKIE_NAME, rawRefresh, {
       httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.COOKIE_SECURE === 'true',
+      sameSite: isSecure ? 'none' : 'lax',
+      secure: isSecure,
       maxAge: 7 * 24 * 60 * 60 * 1000,
       path: '/',
     });
@@ -1254,7 +1255,12 @@ export class AuthController {
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     this.assertTrustedOrigin(req);
     const rawRefresh = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE_NAME];
-    res.clearCookie(REFRESH_COOKIE_NAME, { path: '/' });
+    const isSecure = process.env.COOKIE_SECURE === 'true';
+    res.clearCookie(REFRESH_COOKIE_NAME, {
+      path: '/',
+      sameSite: isSecure ? 'none' : 'lax',
+      secure: isSecure,
+    });
     return this.auth.logout(rawRefresh);
   }
 

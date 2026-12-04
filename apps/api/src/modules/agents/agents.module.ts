@@ -1188,10 +1188,11 @@ export class AgentsController {
       userAgent: req.headers['user-agent'],
       ipAddress: req.ip,
     });
+    const isSecure = process.env.COOKIE_SECURE === 'true';
     res.cookie(REFRESH_COOKIE_NAME, result.rawRefresh, {
       httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.COOKIE_SECURE === 'true',
+      sameSite: isSecure ? 'none' : 'lax',
+      secure: isSecure,
       maxAge: 7 * 24 * 60 * 60 * 1000,
       path: '/',
     });
