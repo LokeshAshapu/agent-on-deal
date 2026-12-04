@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { AppProviders } from '@/components/providers';
-import { CompareTrayDock, MarketplaceFooter, MarketplaceHeader } from '@/components/marketplace-chrome';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -20,13 +19,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-white font-sans text-[#101010] antialiased flex flex-col">
-        <AppProviders>
-          <MarketplaceHeader />
-          <div className="flex-1">{children}</div>
-          <CompareTrayDock />
-          <MarketplaceFooter />
-        </AppProviders>
+      <body className="min-h-screen bg-white font-sans text-[#101010] antialiased">
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

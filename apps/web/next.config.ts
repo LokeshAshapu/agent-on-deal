@@ -14,16 +14,6 @@ const nextConfig: NextConfig = {
       { protocol: 'https', hostname: '**.r2.cloudflarestorage.com' },
     ],
   },
-  async rewrites() {
-    const businessOrigin = (process.env.NEXT_PUBLIC_BUSINESS_ORIGIN || 'http://127.0.0.1:3001').replace(/\/$/, '');
-    const adminOrigin = (process.env.NEXT_PUBLIC_ADMIN_ORIGIN || 'http://127.0.0.1:3002').replace(/\/$/, '');
-    return [
-      { source: '/workspace', destination: `${businessOrigin}/workspace` },
-      { source: '/workspace/:path*', destination: `${businessOrigin}/workspace/:path*` },
-      { source: '/admin', destination: `${adminOrigin}/admin` },
-      { source: '/admin/:path*', destination: `${adminOrigin}/admin/:path*` },
-    ];
-  },
 };
 
 export default nextConfig;

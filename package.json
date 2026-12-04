@@ -17,14 +17,12 @@
     "pnpm": ">=9.0.0"
   },
   "scripts": {
-    "dev": "pnpm -r --parallel --filter \"@aod/api\" --filter \"@aod/worker\" --filter \"@aod/web\" --filter \"@aod/business\" --filter \"@aod/admin\" dev",
+    "dev": "pnpm -r --parallel --filter \"@aod/api\" --filter \"@aod/worker\" --filter \"@aod/web\" dev",
     "dev:web": "pnpm --filter @aod/web dev",
-    "dev:business": "pnpm --filter @aod/business dev",
-    "dev:admin": "pnpm --filter @aod/admin dev",
     "dev:api": "pnpm --filter @aod/api dev",
     "dev:worker": "pnpm --filter @aod/worker dev",
     "build:packages": "pnpm --filter @aod/types --filter @aod/validation --filter @aod/design-system --filter @aod/api-client --filter @aod/ui build",
-    "build": "pnpm run build:packages && pnpm --filter @aod/api --filter @aod/worker --filter @aod/web --filter @aod/business --filter @aod/admin --workspace-concurrency=1 build",
+    "build": "pnpm run build:packages && pnpm --filter @aod/api --filter @aod/worker --filter @aod/web --workspace-concurrency=1 build",
     "typecheck": "pnpm run build:packages && pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "test": "pnpm --filter @aod/validation --filter @aod/api --filter @aod/worker --filter @aod/web test",

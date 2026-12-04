@@ -31,10 +31,10 @@ export function ProtectedDirectoryGate({
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             {user ? (
-              <a href="/workspace/directory" className={buttonVariants({ size: 'md', variant: 'primary' })}>
+              <Link href="/workspace/directory" className={buttonVariants({ size: 'md', variant: 'primary' })}>
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                 Open Authenticated Partner Directory
-              </a>
+              </Link>
             ) : (
               <>
                 <Link href="/auth/login" className={buttonVariants({ size: 'md', variant: 'primary' })}>

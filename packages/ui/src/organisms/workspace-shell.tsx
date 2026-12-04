@@ -39,7 +39,9 @@ export function WorkspaceSidebarShell({
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const renderItem = (item: NavItem) => {
-    const isActive = activeHref === item.href || (item.href !== '/' && activeHref.startsWith(item.href));
+    const isActive =
+      activeHref === item.href ||
+      (!['/', '/workspace', '/admin'].includes(item.href) && activeHref.startsWith(item.href));
     if (renderNavLink) {
       return renderNavLink(item, isActive, () => setMobileOpen(false));
     }
