@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   timeout: 180_000,
@@ -33,6 +33,15 @@ export default defineConfig({
       testDir: './tests/a11y',
       testMatch: '**/*.a11y.spec.ts',
       outputDir: 'qa-artifacts/test-results-a11y',
+    },
+    {
+      name: 'mobile-e2e',
+      testDir: './tests/e2e',
+      testMatch: '**/*.spec.ts',
+      outputDir: 'qa-artifacts/test-results-mobile-e2e',
+      use: {
+        ...devices['Pixel 7'],
+      },
     },
   ],
 });

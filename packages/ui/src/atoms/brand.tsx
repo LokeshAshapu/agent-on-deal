@@ -19,17 +19,17 @@ export function BrandLogo({
   const isDark = variant === 'dark';
 
   return (
-    <div className={cn('inline-flex flex-col items-start gap-1', className)}>
+    <div className={cn('inline-flex shrink-0 flex-col items-start gap-1', className)}>
       <div
         className={cn(
-          'inline-flex items-center',
+          'inline-flex shrink-0 items-center',
           isDark && 'rounded-xl bg-white px-2.5 py-1.5 shadow-xs',
         )}
       >
         <img
           src="/images/brand-logo.png"
           alt={brandName}
-          className={cn('w-auto object-contain select-none', compact ? 'h-8' : 'h-11')}
+          className={cn('w-auto shrink-0 object-contain select-none', compact ? 'h-8' : 'h-11')}
         />
       </div>
       {subtitle && (

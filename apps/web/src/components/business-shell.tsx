@@ -236,13 +236,13 @@ function BusinessAuthGate({ children }: { children: React.ReactNode }) {
         </Link>
       )}
       topRightActions={
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
           {user.organisations.length > 0 && (
             <Select
               aria-label="Active organisation context"
               value={activeOrganisationId || ''}
               onChange={(e) => setActiveOrganisationId(e.target.value || null)}
-              className="h-9 max-w-[210px] text-xs font-semibold"
+              className="h-9 min-w-0 max-w-[130px] sm:max-w-[210px] truncate text-xs font-semibold"
             >
               <option value="">Personal / Independent Mode</option>
               {user.organisations.map((org) => (

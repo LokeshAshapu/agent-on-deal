@@ -156,17 +156,18 @@ function AdminAuthGate({ children }: { children: React.ReactNode }) {
         </Link>
       )}
       topRightActions={
-        <div className="flex items-center gap-3">
-          <Badge tone="red">Audited Admin Session</Badge>
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Badge tone="red" className="hidden sm:inline-flex">Audited Admin Session</Badge>
           <Button
             type="button"
             size="sm"
             variant="outline"
+            aria-label="Public Site"
             onClick={() => {
               window.location.href = '/';
             }}
           >
-            <Home className="h-3.5 w-3.5" /> Public Site
+            <Home className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Public Site</span>
           </Button>
         </div>
       }

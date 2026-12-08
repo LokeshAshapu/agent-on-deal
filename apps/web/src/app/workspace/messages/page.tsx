@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { MessageSquare, Search } from 'lucide-react';
+import { ArrowLeft, MessageSquare, Search } from 'lucide-react';
 import { Badge, Button, Card, CardContent, EmptyState, Input, SegmentedTabs, Skeleton } from '@aod/ui';
 import { CollaborationChat } from '@/components/core/collaboration-chat';
 import { statusBadgeTone } from '@/components/core/status-helpers';
@@ -14,6 +14,7 @@ export default function BusinessMessagesPage() {
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
   const [threadScope, setThreadScope] = React.useState<'DIRECT' | 'DISCLOSURE'>('DIRECT');
   const [search, setSearch] = React.useState('');
+  const [mobilePane, setMobilePane] = React.useState<'list' | 'chat'>('list');
 
   React.useEffect(() => {
     const paramId = new URLSearchParams(window.location.search).get('conversationId');
@@ -107,7 +108,7 @@ export default function BusinessMessagesPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:h-[calc(100vh-195px)] lg:min-h-[540px] lg:max-h-[820px]">
           {/* Full-height left conversation sidebar */}
-          <Card className="lg:col-span-4 flex flex-col h-[340px] lg:h-full min-h-0 overflow-hidden">
+          <Card className={`lg:col-span-4 flex flex-col h-[520px] lg:h-full min-h-0 overflow-hidden ${mobilePane === 'list' ? 'flex' : 'hidden lg:flex'}`}>
             <div className="shrink-0 border-b border-[#E5E5E5] p-3 bg-white">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#616161]" />
@@ -127,7 +128,10 @@ export default function BusinessMessagesPage() {
                   <button
                     key={conv.id}
                     type="button"
-                    onClick={() => setSelectedId(conv.id)}
+                    onClick={() => {
+                      setSelectedId(conv.id);
+                      setMobilePane('chat');
+                    }}
                     className={`w-full text-left py-3 px-3 rounded-xl border transition-colors ${active
                         ? 'bg-[#FEF2F2] border-[#FECACA]'
                         : 'border-transparent hover:bg-[#FAFAFA]'
@@ -161,7 +165,13 @@ export default function BusinessMessagesPage() {
           </Card>
 
           {/* Full-height right chat thread */}
-          <div className="lg:col-span-8 flex flex-col h-[520px] lg:h-full min-h-0">
+          <div className={`lg:col-span-8 flex flex-col h-[540px] lg:h-full min-h-0 ${mobilePane === 'chat' ? 'flex' : 'hidden lg:flex'}`}>
+            <div className="mb-2 flex items-center justify-between lg:hidden">
+              <Button type="button" size="sm" variant="outline" onClick={() => setMobilePane('list')}>
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to conversations
+              </Button>
+            </div>
             <CollaborationChat
               conversationId={activeConv?.id ?? null}
               fullHeight

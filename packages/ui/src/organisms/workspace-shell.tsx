@@ -127,17 +127,17 @@ export function WorkspaceSidebarShell({
 
       {/* Main Workspace Area */}
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#E5E5E5] bg-white px-4 sm:px-8">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-2 sm:gap-4 border-b border-[#E5E5E5] bg-white px-4 sm:px-8">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileOpen(true)}
-              className="rounded-xl border border-[#E5E5E5] p-2 text-[#101010] hover:bg-[#FAFAFA] lg:hidden"
+              className="shrink-0 rounded-xl border border-[#E5E5E5] p-2 text-[#101010] hover:bg-[#FAFAFA] lg:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="lg:hidden">
+            <div className="shrink-0 lg:hidden">
               <BrandLogo compact />
             </div>
             {headerBreadcrumb ? (

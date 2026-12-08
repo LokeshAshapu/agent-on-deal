@@ -57,6 +57,28 @@ function SearchInner() {
 
   const [selectedMapPropertyId, setSelectedMapPropertyId] = React.useState<string | null>(null);
   const [saveNotice, setSaveNotice] = React.useState<string | null>(null);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = React.useState(false);
+
+  const activeFilterCount = React.useMemo(
+    () =>
+      [
+        filters.q,
+        filters.purpose,
+        filters.category,
+        filters.propertyType,
+        filters.cityId,
+        filters.localityId,
+        filters.minPrice,
+        filters.maxPrice,
+        filters.bedrooms,
+        filters.furnishing,
+        filters.constructionStatus,
+        filters.postedByType,
+      ].filter(Boolean).length +
+      (filters.verifiedOnly ? 1 : 0) +
+      (filters.hasRera ? 1 : 0),
+    [filters],
+  );
 
   const queryParams = React.useMemo(
     () => ({
@@ -166,10 +188,31 @@ function SearchInner() {
         </div>
       )}
 
-      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="mt-4 lg:hidden">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full justify-between"
+          aria-expanded={mobileFiltersOpen}
+          onClick={() => setMobileFiltersOpen((v) => !v)}
+        >
+          <span className="inline-flex items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-[#DC2626]" />
+            {mobileFiltersOpen ? 'Hide Filters' : 'Show Filters'}
+          </span>
+          {activeFilterCount > 0 ? (
+            <span className="rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[11px] font-bold text-[#991B1B]">
+              {activeFilterCount} active
+            </span>
+          ) : null}
+        </Button>
+      </div>
+
+      <div className="mt-4 lg:mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Filter Rail */}
-        <aside className="lg:col-span-3">
-          <Card className="p-4 space-y-4 sticky top-20">
+        <aside className={`lg:col-span-3 ${mobileFiltersOpen ? 'block' : 'hidden lg:block'}`}>
+          <Card className="p-4 space-y-4 lg:sticky lg:top-20">
             <div className="flex items-center justify-between border-b border-[#E5E5E5] pb-3">
               <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#101010]">
                 <SlidersHorizontal className="h-4 w-4 text-[#DC2626]" />
@@ -391,7 +434,7 @@ function SearchInner() {
             </div>
           ) : searchViewMode === 'map' ? (
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-              <div className="xl:col-span-6 space-y-4 max-h-[680px] overflow-y-auto pr-1">
+              <div className="xl:col-span-6 space-y-4 xl:max-h-[680px] xl:overflow-y-auto xl:pr-1">
                 {!results || results.data.length === 0 ? (
                   <EmptyState
                     title="No published listings matched your filters"
