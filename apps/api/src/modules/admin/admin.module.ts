@@ -19,6 +19,7 @@ import {
   CoreAgentApprovalStatus,
   CoreInventoryStatus,
   CoreRequirementStatus,
+  DisclosurePolicyMode,
   VerificationStatus,
 } from '@prisma/client';
 import { PERMISSIONS, SystemRole } from '@aod/types';
@@ -832,6 +833,26 @@ export class AdminController {
   @Get('disclosure/policy')
   getDisclosurePolicy() {
     return this.disclosure.getPolicyStatus();
+  }
+
+  @RequirePlatformRoles(SystemRole.SUPER_ADMIN)
+  @Patch('disclosure/policy')
+  updateDisclosurePolicy(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Body()
+    body: {
+      stage3ApprovedByClient: boolean;
+      activeMode: DisclosurePolicyMode;
+      notes?: string;
+    },
+  ) {
+    if (
+      typeof body?.stage3ApprovedByClient !== 'boolean' ||
+      !Object.values(DisclosurePolicyMode).includes(body?.activeMode)
+    ) {
+      throw new BadRequestException('Valid stage3ApprovedByClient and activeMode are required.');
+    }
+    return this.disclosure.updatePolicyStatus(user.userId, body);
   }
 
   @RequirePlatformRoles(SystemRole.SUPER_ADMIN)

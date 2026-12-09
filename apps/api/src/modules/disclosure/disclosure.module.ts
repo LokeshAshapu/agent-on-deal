@@ -74,6 +74,47 @@ export class DisclosureService {
     };
   }
 
+  async updatePolicyStatus(
+    adminUserId: string,
+    input: {
+      stage3ApprovedByClient: boolean;
+      activeMode: DisclosurePolicyMode;
+      notes?: string;
+    },
+  ) {
+    const defaultNotes = input.stage3ApprovedByClient
+      ? 'Confidential disclosure (exact address, coordinates, client identity, private documents) is authorized upon mutual partner confirmation.'
+      : 'Complete confidential disclosure (exact address, coordinates, client identity, private documents) remains locked until an approved confirmation policy is authorized.';
+
+    const policy = await this.prisma.disclosurePolicy.upsert({
+      where: { policyCode: 'DEFAULT_PLATFORM_POLICY' },
+      update: {
+        stage3ApprovedByClient: input.stage3ApprovedByClient,
+        activeMode: input.activeMode,
+        notes: input.notes?.trim() || defaultNotes,
+        updatedByUserId: adminUserId,
+      },
+      create: {
+        policyCode: 'DEFAULT_PLATFORM_POLICY',
+        stage3ApprovedByClient: input.stage3ApprovedByClient,
+        activeMode: input.activeMode,
+        notes: input.notes?.trim() || defaultNotes,
+        updatedByUserId: adminUserId,
+      },
+    });
+
+    return {
+      policyCode: policy.policyCode,
+      stage3ApprovedByClient: policy.stage3ApprovedByClient,
+      activeMode: policy.activeMode,
+      isStage3Locked:
+        !policy.stage3ApprovedByClient ||
+        policy.activeMode === DisclosurePolicyMode.LOCKED_PENDING_CLIENT_POLICY,
+      notes: policy.notes,
+      updatedAt: policy.updatedAt,
+    };
+  }
+
   async recordAuditEvent(ctx: DisclosureAuditContext) {
     return this.prisma.disclosureAuditEvent.create({
       data: {

@@ -937,6 +937,15 @@ export function createCoreApi(client: CoreApiTransport) {
         ),
       listAuditLogs: () => client.get<DisclosureAuditEventRow[]>('/core/admin/disclosure/audit-logs'),
       getDisclosurePolicy: () => client.get<DisclosurePolicyStatus>('/core/admin/disclosure/policy'),
+      updateDisclosurePolicy: (body: {
+        stage3ApprovedByClient: boolean;
+        activeMode:
+          | 'LOCKED_PENDING_CLIENT_POLICY'
+          | 'MUTUAL_CONFIRMATION'
+          | 'ADMIN_APPROVAL_REQUIRED'
+          | 'DOCUMENT_PROOF_AND_MUTUAL';
+        notes?: string;
+      }) => client.patch<DisclosurePolicyStatus>('/core/admin/disclosure/policy', body),
       listUsers: (query?: { search?: string; role?: string }) =>
         client.get<AdminUsersListResponse>('/core/admin/users', query),
       updateUserRoles: (userId: string, roleCodes: string[]) =>

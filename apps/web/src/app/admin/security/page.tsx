@@ -1,12 +1,17 @@
 'use client';
 
 import * as React from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Lock, ShieldCheck } from 'lucide-react';
-import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, Skeleton } from '@aod/ui';
-import { adminApi } from '@/lib/admin-store';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Lock, LockOpen, ShieldCheck } from 'lucide-react';
+import { SystemRole } from '@aod/types';
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Skeleton } from '@aod/ui';
+import { adminApi, useAdminStore } from '@/lib/admin-store';
 
 export default function AdminSecurityAuditPage() {
+  const queryClient = useQueryClient();
+  const { user } = useAdminStore();
+  const isSuperAdmin = Boolean(user?.roles?.includes(SystemRole.SUPER_ADMIN));
+
   const policyQuery = useQuery({
     queryKey: ['admin-clean-core-disclosure-policy'],
     queryFn: async () => (await adminApi.core.admin.getDisclosurePolicy()).data,
@@ -17,8 +22,32 @@ export default function AdminSecurityAuditPage() {
     queryFn: async () => (await adminApi.core.admin.listAuditLogs()).data,
   });
 
+  const togglePolicyMutation = useMutation({
+    mutationFn: async (unlock: boolean) =>
+      (
+        await adminApi.core.admin.updateDisclosurePolicy(
+          unlock
+            ? {
+                stage3ApprovedByClient: true,
+                activeMode: 'MUTUAL_CONFIRMATION',
+              }
+            : {
+                stage3ApprovedByClient: false,
+                activeMode: 'LOCKED_PENDING_CLIENT_POLICY',
+              },
+        )
+      ).data,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-clean-core-disclosure-policy'] });
+      void queryClient.invalidateQueries({ queryKey: ['admin-clean-core-overview'] });
+    },
+  });
+
   const policy = policyQuery.data;
   const events = auditLogsQuery.data ?? [];
+  const policyNotes = (policy?.notes || '')
+    .replace(/\bStage 3\b/gi, 'Confidential')
+    .trim();
 
   return (
     <div className="space-y-6">
@@ -38,21 +67,51 @@ export default function AdminSecurityAuditPage() {
       {policyQuery.isLoading ? (
         <Skeleton className="h-28 w-full" />
       ) : policy ? (
-        <Card className="border-[#FCA5A5] bg-[#FEF2F2]">
-          <CardContent className="flex flex-wrap items-center justify-between gap-4 p-5 text-xs">
-            <div className="space-y-1 text-[#7F1D1D]">
-              <div className="flex items-center gap-2">
-                <Lock className="h-4 w-4 text-[#991B1B]" />
-                <span className="text-sm font-extrabold text-[#991B1B]">
+        <Card
+          className={
+            policy.isStage3Locked
+              ? 'border-[#FCA5A5] bg-[#FEF2F2]'
+              : 'border-[#BBF7D0] bg-[#ECFDF5]'
+          }
+        >
+          <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 text-xs">
+            <div className={policy.isStage3Locked ? 'space-y-1.5 text-[#7F1D1D]' : 'space-y-1.5 text-[#166534]'}>
+              <div className="flex flex-wrap items-center gap-2">
+                {policy.isStage3Locked ? (
+                  <Lock className="h-4 w-4 shrink-0 text-[#991B1B]" />
+                ) : (
+                  <LockOpen className="h-4 w-4 shrink-0 text-[#15803D]" />
+                )}
+                <span className={`text-sm font-extrabold ${policy.isStage3Locked ? 'text-[#991B1B]' : 'text-[#15803D]'}`}>
                   {policy.policyCode} · {policy.activeMode}
                 </span>
-                <Badge tone="red">{policy.isStage3Locked ? 'CONFIDENTIAL VAULT STRICTLY LOCKED' : 'UNLOCKED'}</Badge>
+                <Badge tone={policy.isStage3Locked ? 'red' : 'success'}>
+                  {policy.isStage3Locked ? 'CONFIDENTIAL VAULT STRICTLY LOCKED' : 'AUTHORIZED · MUTUAL CONFIRMATION'}
+                </Badge>
               </div>
-              <p>{policy.notes || 'Full disclosure remains locked pending explicit client specification approval.'}</p>
+              <p>
+                {policyNotes ||
+                  (policy.isStage3Locked
+                    ? 'Full disclosure remains locked pending explicit client specification approval.'
+                    : 'Confidential details are authorized for mutual partner confirmation.')}
+              </p>
             </div>
-            <div className="text-right text-[11px] text-[#7F1D1D]">
-              <p>Client Approved: {String(policy.stage3ApprovedByClient)}</p>
-              <p>Updated: {new Date(policy.updatedAt).toLocaleString()}</p>
+            <div className="flex flex-col items-start sm:items-end gap-2 shrink-0">
+              <div className={`text-[11px] sm:text-right ${policy.isStage3Locked ? 'text-[#7F1D1D]' : 'text-[#166534]'}`}>
+                <p>Client Approved: {String(policy.stage3ApprovedByClient)}</p>
+                <p>Updated: {new Date(policy.updatedAt).toLocaleString()}</p>
+              </div>
+              {isSuperAdmin ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={policy.isStage3Locked ? 'primary' : 'outline'}
+                  loading={togglePolicyMutation.isPending}
+                  onClick={() => togglePolicyMutation.mutate(policy.isStage3Locked)}
+                >
+                  {policy.isStage3Locked ? 'Authorize & Unlock Policy' : 'Lock Confidential Vault'}
+                </Button>
+              ) : null}
             </div>
           </CardContent>
         </Card>
