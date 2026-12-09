@@ -507,21 +507,21 @@ export default function BusinessMatchesPage() {
                           </Link>
                         </div>
                       ) : null}
-                      <div className="flex flex-wrap items-start justify-between gap-4">
-                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                        <div className="flex flex-col sm:flex-row items-start gap-3.5 min-w-0 flex-1 w-full">
                           {opp.inventoryStage1.media?.[0]?.url ? (
                             <img
                               src={opp.inventoryStage1.media[0].url}
                               alt={opp.inventoryStage1.media[0].caption || opp.inventoryStage1.title}
-                              className="h-20 w-24 shrink-0 rounded-xl border border-[#E6E6E6] object-cover bg-[#F7F7F8]"
+                              className="h-40 w-full sm:h-20 sm:w-24 shrink-0 rounded-xl border border-[#E6E6E6] object-cover bg-[#F7F7F8]"
                             />
                           ) : (
-                            <div className="flex h-20 w-24 shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#D4D4D4] bg-[#F7F7F8] text-[#737373]">
+                            <div className="flex h-36 w-full sm:h-20 sm:w-24 shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#D4D4D4] bg-[#F7F7F8] text-[#737373]">
                               <Building2 className="h-6 w-6" />
                               <span className="mt-1 text-[10px] font-medium">Mandate</span>
                             </div>
                           )}
-                          <div className="space-y-1 min-w-0">
+                          <div className="space-y-1 min-w-0 w-full">
                             <div className="flex flex-wrap items-center gap-2">
                               <h2 className="text-base font-bold text-[#181818]">
                                 {opp.inventoryStage1.title}
@@ -550,7 +550,7 @@ export default function BusinessMatchesPage() {
                             <p className="text-xs text-[#616161]">{opp.inventoryStage1.summary}</p>
                           </div>
                         </div>
-                        <div className="w-48 space-y-2 text-right">
+                        <div className="w-full sm:w-48 space-y-2 text-left sm:text-right shrink-0">
                           <p className="text-base font-bold text-[#181818]">
                             {formatCurrencyAmount(
                               opp.inventoryStage1.askingPrice,
@@ -703,8 +703,8 @@ export default function BusinessMatchesPage() {
                         </Link>
                       </div>
                     ) : null}
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div className="space-y-1">
+                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                      <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-base font-bold text-[#181818]">
                             {opp.requirementStage1.title}
@@ -717,7 +717,7 @@ export default function BusinessMatchesPage() {
                         </p>
                         <p className="text-xs text-[#616161]">{opp.requirementStage1.summary}</p>
                       </div>
-                      <div className="w-52 space-y-2 text-right">
+                      <div className="w-full sm:w-52 space-y-2 text-left sm:text-right shrink-0">
                         <p className="text-sm font-bold text-[#181818]">
                           {formatCurrencyAmount(
                             opp.requirementStage1.budgetMin,
@@ -792,21 +792,21 @@ export default function BusinessMatchesPage() {
               return (
               <Card key={m.id}>
                 <CardContent className="space-y-3 p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                    <div className="flex flex-col sm:flex-row items-start gap-3.5 min-w-0 flex-1 w-full">
                       {m.inventory.media?.[0]?.url ? (
                         <img
                           src={m.inventory.media[0].url}
                           alt={m.inventory.media[0].caption || m.inventory.title}
-                          className="h-20 w-24 shrink-0 rounded-xl border border-[#E6E6E6] object-cover bg-[#F7F7F8]"
+                          className="h-40 w-full sm:h-20 sm:w-24 shrink-0 rounded-xl border border-[#E6E6E6] object-cover bg-[#F7F7F8]"
                         />
                       ) : (
-                        <div className="flex h-20 w-24 shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#D4D4D4] bg-[#F7F7F8] text-[#737373]">
+                        <div className="flex h-36 w-full sm:h-20 sm:w-24 shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#D4D4D4] bg-[#F7F7F8] text-[#737373]">
                           <Building2 className="h-6 w-6" />
                           <span className="mt-1 text-[10px] font-medium">Mandate</span>
                         </div>
                       )}
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-1 min-w-0 w-full">
                         <div className="flex flex-wrap items-center gap-2">
                           <Badge tone={statusBadgeTone(m.status)}>{formatEnumLabel(m.status)}</Badge>
                           {isInventoryUnavailable ? (

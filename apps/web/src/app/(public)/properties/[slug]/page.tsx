@@ -350,9 +350,9 @@ export default function PropertyDetailPage() {
                 {listing.isSponsored && <Badge tone="warning">Sponsored Placement</Badge>}
               </div>
 
-              <div className="mt-4 flex flex-wrap items-baseline justify-between gap-4">
+              <div className="mt-4 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-3 sm:gap-4">
                 <h1 className="text-2xl font-extrabold tracking-tight text-[#101010] sm:text-3xl">{listing.title}</h1>
-                <div className="text-right">
+                <div className="text-left sm:text-right shrink-0">
                   <div className="text-2xl font-extrabold text-[#991B1B] tabular-nums">
                     {formatCurrencyAmount(listing.price, listing.currency, true)}
                   </div>

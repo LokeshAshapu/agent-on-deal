@@ -945,21 +945,21 @@ export default function BusinessInventoryPage() {
           {items.map((item) => (
             <Card key={item.id}>
               <CardContent className="space-y-4 p-5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="flex items-start gap-4 min-w-0 flex-1">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                  <div className="flex flex-col sm:flex-row items-start gap-3.5 sm:gap-4 min-w-0 flex-1 w-full">
                     {item.media?.[0]?.url ? (
                       <img
                         src={item.media[0].url}
                         alt={item.media[0].caption || item.title}
-                        className="h-20 w-24 shrink-0 rounded-xl border border-[#E6E6E6] object-cover bg-[#F7F7F8]"
+                        className="h-40 w-full sm:h-20 sm:w-24 shrink-0 rounded-xl border border-[#E6E6E6] object-cover bg-[#F7F7F8]"
                       />
                     ) : (
-                      <div className="flex h-20 w-24 shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#D4D4D4] bg-[#F7F7F8] text-[#737373]">
+                      <div className="flex h-36 w-full sm:h-20 sm:w-24 shrink-0 flex-col items-center justify-center rounded-xl border border-dashed border-[#D4D4D4] bg-[#F7F7F8] text-[#737373]">
                         <Building2 className="h-6 w-6" />
                         <span className="mt-1 text-[10px] font-medium">No Photo</span>
                       </div>
                     )}
-                    <div className="space-y-1 min-w-0">
+                    <div className="space-y-1 min-w-0 w-full">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-base font-bold text-[#181818]">{item.title}</h2>
                         <Badge tone={statusBadgeTone(item.status)}>{formatEnumLabel(item.status)}</Badge>
@@ -971,7 +971,7 @@ export default function BusinessInventoryPage() {
                       <p className="text-xs text-[#616161]">{item.summary}</p>
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-left sm:text-right shrink-0">
                     <p className="text-lg font-bold text-[#181818]">
                       {formatCurrencyAmount(item.askingPrice, item.currency)}
                     </p>

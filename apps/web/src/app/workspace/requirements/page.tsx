@@ -689,8 +689,8 @@ export default function BusinessRequirementsPage() {
           {items.map((req) => (
             <Card key={req.id}>
               <CardContent className="space-y-4 p-5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                  <div className="space-y-1 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-base font-bold text-[#181818]">{req.title}</h2>
                       <Badge tone={statusBadgeTone(req.status)}>{formatEnumLabel(req.status)}</Badge>
@@ -702,7 +702,7 @@ export default function BusinessRequirementsPage() {
                     </p>
                     <p className="text-xs text-[#616161]">{req.summary}</p>
                   </div>
-                  <div className="text-right">
+                  <div className="text-left sm:text-right shrink-0">
                     <p className="text-sm font-bold text-[#181818]">
                       {formatCurrencyAmount(req.budgetMin, req.currency)} –{' '}
                       {formatCurrencyAmount(req.budgetMax, req.currency)}
