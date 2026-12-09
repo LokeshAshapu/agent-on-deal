@@ -5,7 +5,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpenCheck, CheckCircle2, Headphones, ShieldCheck, Video } from 'lucide-react';
 import { AgentOnboardingTrack, type AgentEligibilitySnapshot } from '@aod/types';
 import {
-  AgentEligibilityMatrixCard,
   Badge,
   Button,
   Card,
@@ -184,10 +183,6 @@ export default function AgentOnboardingPage() {
         <div role="status" aria-live="polite" className="rounded-lg bg-[#FEF2F2] p-3 text-xs font-semibold text-[#991B1B]">
           {notice.err}
         </div>
-      )}
-
-      {!isLoading && profile && (
-        <AgentEligibilityMatrixCard profile={profile} eligibilityNotes={profile.eligibilityNotes} />
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
