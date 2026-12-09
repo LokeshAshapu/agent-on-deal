@@ -6,6 +6,7 @@ import { MailCheck } from 'lucide-react';
 import type { AuthUserSession } from '@aod/types';
 import { Button, Input, Label } from '@aod/ui';
 import { apiClient } from '@/lib/store';
+import { saveSessionHandoff } from '@/lib/session-handoff';
 
 export interface EmailOtpResult {
   verified: boolean;
@@ -80,6 +81,9 @@ export function EmailOtpForm({
         code: code.trim(),
         purpose,
       });
+      if (res.data.accessToken && res.data.user) {
+        saveSessionHandoff(res.data.accessToken, res.data.user);
+      }
       setFeedback({
         ok:
           purpose === 'LOGIN'

@@ -43,6 +43,7 @@ import {
   type NavItem,
 } from '@aod/ui';
 import { businessApi, useBusinessStore } from '@/lib/business-store';
+import { clearSessionHandoff, readSessionHandoff, saveSessionHandoff } from '@/lib/session-handoff';
 
 const B2B_ALLOWED_ROLES: SystemRole[] = [
   SystemRole.INDEPENDENT_AGENT,
@@ -69,11 +70,25 @@ function BusinessAuthGate({ children }: { children: React.ReactNode }) {
       credentials: 'include',
     })
       .then(async (r) => {
-        if (!r.ok) return;
-        const json = (await r.json()) as { success: boolean; data?: { accessToken: string; user: AuthUserSession } };
-        if (json.success && json.data) setSession(json.data.accessToken, json.data.user);
+        if (r.ok) {
+          const json = (await r.json()) as { success: boolean; data?: { accessToken: string; user: AuthUserSession } };
+          if (json.success && json.data) {
+            setSession(json.data.accessToken, json.data.user);
+            saveSessionHandoff(json.data.accessToken, json.data.user);
+            return;
+          }
+        }
+        const handoff = readSessionHandoff();
+        if (handoff) {
+          setSession(handoff.accessToken, handoff.user);
+        }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        const handoff = readSessionHandoff();
+        if (handoff) {
+          setSession(handoff.accessToken, handoff.user);
+        }
+      })
       .finally(() => setAuthChecked(true));
   }, [setSession]);
 
@@ -290,6 +305,7 @@ function BusinessAuthGate({ children }: { children: React.ReactNode }) {
             className="w-full"
             onClick={async () => {
               await businessApi.post('/auth/logout').catch(() => undefined);
+              clearSessionHandoff();
               setSession(null, null);
               window.location.href = '/auth/login';
             }}

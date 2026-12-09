@@ -41,6 +41,7 @@ interface RequirementFormState {
   category: PropertyCategory;
   propertyType: PropertyTypeCode;
   purpose: ListingPurpose;
+  stateId: string;
   cityId: string;
   preferredLocalityIds: string[];
   budgetMin: string;
@@ -64,6 +65,7 @@ const INITIAL_REQ_FORM: RequirementFormState = {
   category: PropertyCategory.RESIDENTIAL,
   propertyType: PropertyTypeCode.APARTMENT,
   purpose: ListingPurpose.RESALE,
+  stateId: '',
   cityId: '',
   preferredLocalityIds: [],
   budgetMin: '12000000',
@@ -89,6 +91,7 @@ function formFromRequirement(item: CoreRequirementOwnerItem): RequirementFormSta
     category: item.category,
     propertyType: item.propertyType,
     purpose: item.purpose,
+    stateId: '',
     cityId: item.cityId,
     preferredLocalityIds: (item.preferredLocalities ?? []).map((pl) => pl.locality.id),
     budgetMin: String(item.budgetMin),
@@ -110,7 +113,7 @@ function formFromRequirement(item: CoreRequirementOwnerItem): RequirementFormSta
 export default function BusinessRequirementsPage() {
   const { user, accessToken } = useBusinessStore();
   const queryClient = useQueryClient();
-  const { cities, citiesById } = useLocationsHierarchy();
+  const { states, cities, citiesById } = useLocationsHierarchy();
 
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [formOpen, setFormOpen] = React.useState(false);
@@ -135,12 +138,17 @@ export default function BusinessRequirementsPage() {
     if (!form.cityId && firstCity) {
       setForm((prev) => ({
         ...prev,
+        stateId: prev.stateId || firstCity.stateId,
         cityId: firstCity.id,
         preferredLocalityIds: firstCity.localities[0]?.id ? [firstCity.localities[0].id] : [],
       }));
     }
   }, [cities, form.cityId]);
 
+  const stateCities = React.useMemo(
+    () => (form.stateId ? cities.filter((c) => c.stateId === form.stateId) : cities),
+    [cities, form.stateId],
+  );
   const selectedCity = citiesById.get(form.cityId);
   const localities = selectedCity?.localities ?? [];
 
@@ -157,6 +165,11 @@ export default function BusinessRequirementsPage() {
     mutationFn: async () => {
       if (!form.cityId || form.preferredLocalityIds.length === 0) {
         throw new Error('Select an operating city and at least one preferred locality.');
+      }
+      const bMin = Number(form.budgetMin);
+      const bMax = Number(form.budgetMax);
+      if (!Number.isFinite(bMin) || bMin <= 0 || !Number.isFinite(bMax) || bMax < bMin) {
+        throw new Error('Please enter a valid Budget Min and Budget Max (Max >= Min).');
       }
       const optionalNum = (val: string): number | undefined => {
         const trimmed = val.trim();
@@ -306,7 +319,14 @@ export default function BusinessRequirementsPage() {
           <CardHeader>
             <CardTitle>{editingId ? 'Edit Buyer Requirement' : 'Post Clean Core Buyer Requirement'}</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveMutation.mutate();
+              }}
+              className="space-y-6"
+            >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <Label htmlFor="req-title">Requirement Headline</Label>
@@ -377,6 +397,34 @@ export default function BusinessRequirementsPage() {
               </div>
 
               <div>
+                <Label htmlFor="req-state">State / Union Territory</Label>
+                <Select
+                  id="req-state"
+                  value={form.stateId || selectedCity?.stateId || ''}
+                  onChange={(e) => {
+                    const nextStateId = e.target.value;
+                    const matchingCities = nextStateId
+                      ? cities.filter((c) => c.stateId === nextStateId)
+                      : cities;
+                    const firstCity = matchingCities[0];
+                    setForm((p) => ({
+                      ...p,
+                      stateId: nextStateId,
+                      cityId: firstCity?.id ?? '',
+                      preferredLocalityIds: firstCity?.localities[0]?.id ? [firstCity.localities[0].id] : [],
+                    }));
+                  }}
+                >
+                  <option value="">All States</option>
+                  {states.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div>
                 <Label htmlFor="req-city">Target City</Label>
                 <Select
                   id="req-city"
@@ -385,13 +433,14 @@ export default function BusinessRequirementsPage() {
                     const nextCity = citiesById.get(e.target.value);
                     setForm((p) => ({
                       ...p,
+                      stateId: nextCity?.stateId ?? p.stateId,
                       cityId: e.target.value,
                       preferredLocalityIds: nextCity?.localities[0]?.id ? [nextCity.localities[0].id] : [],
                     }));
                   }}
                 >
                   <option value="">Select city</option>
-                  {cities.map((c) => (
+                  {stateCities.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} ({c.stateName})
                     </option>
@@ -435,6 +484,7 @@ export default function BusinessRequirementsPage() {
                 <Input
                   id="req-budget-min"
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   value={form.budgetMin}
                   onChange={(e) => setForm((p) => ({ ...p, budgetMin: e.target.value }))}
@@ -447,6 +497,7 @@ export default function BusinessRequirementsPage() {
                 <Input
                   id="req-budget-max"
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   value={form.budgetMax}
                   onChange={(e) => setForm((p) => ({ ...p, budgetMax: e.target.value }))}
@@ -580,7 +631,7 @@ export default function BusinessRequirementsPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+              <Button type="submit" disabled={saveMutation.isPending}>
                 {saveMutation.isPending
                   ? 'Saving Requirement...'
                   : editingId
@@ -598,6 +649,7 @@ export default function BusinessRequirementsPage() {
                 Cancel
               </Button>
             </div>
+            </form>
           </CardContent>
         </Card>
       ) : null}

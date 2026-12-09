@@ -12,6 +12,7 @@ import { EmailOtpForm } from '@/components/email-otp-form';
 import { GoogleAuthButton } from '@/components/google-auth-button';
 import { Msg91OtpWidgetPanel } from '@/components/msg91-otp-widget';
 import { getPostSignInDestination } from '@/lib/auth-routing';
+import { saveSessionHandoff } from '@/lib/session-handoff';
 import { apiClient, useMarketplaceStore } from '@/lib/store';
 
 export default function LoginPage() {
@@ -53,6 +54,7 @@ export default function LoginPage() {
     try {
       const res = await apiClient.post<{ accessToken: string; user: AuthUserSession }>('/auth/login', values);
       setSession(res.data.accessToken, res.data.user);
+      saveSessionHandoff(res.data.accessToken, res.data.user);
       routeAfterSignIn(res.data.user);
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Unable to sign in');

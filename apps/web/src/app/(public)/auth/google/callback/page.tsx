@@ -7,6 +7,7 @@ import { BrandLogo, Button } from '@aod/ui';
 import type { AuthUserSession } from '@aod/types';
 import { apiClient, useMarketplaceStore } from '@/lib/store';
 import { getPostSignInDestination } from '@/lib/auth-routing';
+import { saveSessionHandoff } from '@/lib/session-handoff';
 
 export default function GoogleCallbackPage() {
   const router = useRouter();
@@ -26,6 +27,7 @@ export default function GoogleCallbackPage() {
         if (!active) return;
 
         setSession(refreshRes.data.accessToken, refreshRes.data.user);
+        saveSessionHandoff(refreshRes.data.accessToken, refreshRes.data.user);
         const target = getPostSignInDestination(refreshRes.data.user);
         if (target.fullReload) {
           window.location.href = target.path;

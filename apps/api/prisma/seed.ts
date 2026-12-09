@@ -1702,7 +1702,7 @@ async function main() {
       title: 'Sea-Facing 4 BHK Penthouse Suite in Bandra West',
       summary: 'High-floor luxury residence with wrap-around deck, staff quarters, and concierge-managed tower access.',
       category: PropertyCategory.RESIDENTIAL,
-      propertyType: PropertyTypeCode.PENTHOUSE,
+      propertyType: PropertyTypeCode.FLAT,
       purpose: ListingPurpose.BUY,
       askingPrice: 92000000,
       bedrooms: 4,

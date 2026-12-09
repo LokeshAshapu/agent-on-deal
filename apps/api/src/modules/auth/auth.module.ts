@@ -1214,8 +1214,18 @@ export class AuthController {
     }
   }
 
-  private setRefreshCookie(res: Response, rawRefresh: string) {
-    const isSecure = process.env.COOKIE_SECURE === 'true';
+  private isHttpsRequest(req: Request): boolean {
+    if (process.env.COOKIE_SECURE === 'true') return true;
+    if (req.secure) return true;
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    if (typeof forwardedProto === 'string') {
+      return forwardedProto.split(',')[0]?.trim() === 'https';
+    }
+    return false;
+  }
+
+  private setRefreshCookie(req: Request, res: Response, rawRefresh: string) {
+    const isSecure = this.isHttpsRequest(req);
     res.cookie(REFRESH_COOKIE_NAME, rawRefresh, {
       httpOnly: true,
       sameSite: isSecure ? 'none' : 'lax',
@@ -1237,7 +1247,7 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ipAddress: req.ip,
     });
-    this.setRefreshCookie(res, result.rawRefresh);
+    this.setRefreshCookie(req, res, result.rawRefresh);
     return { accessToken: result.accessToken, user: result.user };
   }
 
@@ -1254,7 +1264,7 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ipAddress: req.ip,
     });
-    this.setRefreshCookie(res, result.rawRefresh);
+    this.setRefreshCookie(req, res, result.rawRefresh);
     return { accessToken: result.accessToken, user: result.user };
   }
 
@@ -1269,7 +1279,7 @@ export class AuthController {
       userAgent: req.headers['user-agent'],
       ipAddress: req.ip,
     });
-    this.setRefreshCookie(res, result.rawRefresh);
+    this.setRefreshCookie(req, res, result.rawRefresh);
     return { accessToken: result.accessToken, user: result.user };
   }
 
@@ -1279,7 +1289,7 @@ export class AuthController {
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     this.assertTrustedOrigin(req);
     const rawRefresh = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE_NAME];
-    const isSecure = process.env.COOKIE_SECURE === 'true';
+    const isSecure = this.isHttpsRequest(req);
     res.clearCookie(REFRESH_COOKIE_NAME, {
       path: '/',
       sameSite: isSecure ? 'none' : 'lax',
@@ -1331,7 +1341,7 @@ export class AuthController {
       ipAddress: req.ip,
     });
     if ('rawRefresh' in result && result.rawRefresh) {
-      this.setRefreshCookie(res, result.rawRefresh);
+      this.setRefreshCookie(req, res, result.rawRefresh);
       return { verified: result.verified, accessToken: result.accessToken, user: result.user };
     }
     return result;
@@ -1361,7 +1371,7 @@ export class AuthController {
       ipAddress: req.ip,
     });
     if ('rawRefresh' in result && result.rawRefresh) {
-      this.setRefreshCookie(res, result.rawRefresh);
+      this.setRefreshCookie(req, res, result.rawRefresh);
       return { verified: result.verified, accessToken: result.accessToken, user: result.user };
     }
     return result;
@@ -1383,7 +1393,7 @@ export class AuthController {
       userId,
     );
     if ('rawRefresh' in result && result.rawRefresh) {
-      this.setRefreshCookie(res, result.rawRefresh);
+      this.setRefreshCookie(req, res, result.rawRefresh);
       return { verified: result.verified, accessToken: result.accessToken, user: result.user };
     }
     return result;
@@ -1415,7 +1425,7 @@ export class AuthController {
         { code, state, error },
         { userAgent: req.headers['user-agent'], ipAddress: req.ip },
       );
-      this.setRefreshCookie(res, result.rawRefresh);
+      this.setRefreshCookie(req, res, result.rawRefresh);
       return res.redirect(302, `${webBase}/auth/google/callback`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Google sign-in failed.';

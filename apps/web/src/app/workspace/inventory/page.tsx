@@ -237,6 +237,10 @@ export default function BusinessInventoryPage() {
       if (!city || !form.localityId) {
         throw new Error('Please choose a valid operating city and locality.');
       }
+      const askingPriceNum = Number(form.askingPrice);
+      if (!Number.isFinite(askingPriceNum) || askingPriceNum <= 0) {
+        throw new Error('Please enter a valid positive Asking Price (INR).');
+      }
       const optionalNum = (val: string): number | undefined => {
         const trimmed = val.trim();
         if (!trimmed) return undefined;
@@ -429,7 +433,14 @@ export default function BusinessInventoryPage() {
           <CardHeader>
             <CardTitle>{editingId ? 'Edit Clean Core Inventory' : 'Create Clean Core Inventory'}</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveMutation.mutate();
+              }}
+              className="space-y-6"
+            >
             <div className="space-y-4">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#181818]">
                 Section 1 · Shareable Property Specs
@@ -508,6 +519,7 @@ export default function BusinessInventoryPage() {
                   <Input
                     id="inv-price"
                     type="number"
+                    inputMode="numeric"
                     min={1}
                     value={form.askingPrice}
                     onChange={(e) => setForm((p) => ({ ...p, askingPrice: e.target.value }))}
@@ -818,7 +830,8 @@ export default function BusinessInventoryPage() {
                   <Input
                     id="inv-lat"
                     type="number"
-                    step="0.000001"
+                    inputMode="decimal"
+                    step="any"
                     value={form.latitude}
                     onChange={(e) => setForm((p) => ({ ...p, latitude: e.target.value }))}
                     placeholder="12.989912"
@@ -829,7 +842,8 @@ export default function BusinessInventoryPage() {
                   <Input
                     id="inv-lng"
                     type="number"
-                    step="0.000001"
+                    inputMode="decimal"
+                    step="any"
                     value={form.longitude}
                     onChange={(e) => setForm((p) => ({ ...p, longitude: e.target.value }))}
                     placeholder="77.728145"
@@ -875,7 +889,7 @@ export default function BusinessInventoryPage() {
             </div>
 
             <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled={saveMutation.isPending} onClick={() => saveMutation.mutate()}>
+              <Button type="submit" disabled={saveMutation.isPending}>
                 {saveMutation.isPending
                   ? 'Saving Clean Core Inventory...'
                   : editingId
@@ -895,6 +909,7 @@ export default function BusinessInventoryPage() {
                 Cancel
               </Button>
             </div>
+            </form>
           </CardContent>
         </Card>
       ) : null}
