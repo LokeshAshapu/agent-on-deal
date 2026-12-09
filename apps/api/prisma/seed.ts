@@ -7,6 +7,7 @@ import {
   BillingInterval,
   CmsPublishStatus,
   ConstructionStatus,
+  CoreInventoryStatus,
   FacingDirection,
   FurnishingStatus,
   LeadPriority,
@@ -27,6 +28,7 @@ import {
   UnitStatus,
   VerificationStatus,
 } from '@prisma/client';
+import { INDIA_STATES_AND_CITIES } from './india-locations';
 import * as bcrypt from 'bcryptjs';
 import { PERMISSIONS, SystemRole } from '@aod/types';
 
@@ -1573,6 +1575,298 @@ async function main() {
         description: 'Requesting confirmation whether balcony square footage is separate from the quoted 1,740 sq.ft carpet area.',
         status: TicketStatus.OPEN,
         priority: LeadPriority.MEDIUM,
+      },
+    });
+  }
+
+  // 12. All Indian States / UTs, Cities, and Localities
+  const seededLocationsByCitySlug = new Map<
+    string,
+    { stateId: string; cityId: string; localityId: string; localityName: string }
+  >();
+
+  for (const stateSpec of INDIA_STATES_AND_CITIES) {
+    const state = await prisma.state.upsert({
+      where: { slug: stateSpec.slug },
+      update: { name: stateSpec.name, code: stateSpec.code },
+      create: {
+        countryId: india.id,
+        code: stateSpec.code,
+        name: stateSpec.name,
+        slug: stateSpec.slug,
+      },
+    });
+
+    for (const citySpec of stateSpec.cities) {
+      const city = await prisma.city.upsert({
+        where: { slug: citySpec.slug },
+        update: { stateId: state.id, name: citySpec.name },
+        create: {
+          stateId: state.id,
+          name: citySpec.name,
+          slug: citySpec.slug,
+          latitude: citySpec.lat,
+          longitude: citySpec.lng,
+          isPopular: Boolean(citySpec.isPopular),
+          guideSummary: `Verified real estate investment and residential market in ${citySpec.name}, ${stateSpec.name}.`,
+        },
+      });
+
+      let firstLocalityId = '';
+      let firstLocalityName = '';
+      for (const locName of citySpec.localities) {
+        const locSlug = `${locName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${citySpec.slug}`;
+        const locality = await prisma.locality.upsert({
+          where: { slug: locSlug },
+          update: { cityId: city.id, name: locName },
+          create: {
+            cityId: city.id,
+            name: locName,
+            slug: locSlug,
+            latitude: citySpec.lat,
+            longitude: citySpec.lng,
+            isPopular: true,
+          },
+        });
+        if (!firstLocalityId) {
+          firstLocalityId = locality.id;
+          firstLocalityName = locality.name;
+        }
+      }
+
+      if (firstLocalityId) {
+        seededLocationsByCitySlug.set(citySpec.slug, {
+          stateId: state.id,
+          cityId: city.id,
+          localityId: firstLocalityId,
+          localityName: firstLocalityName,
+        });
+      }
+    }
+  }
+
+  // 13. Demo Clean Core Sell Inventory for agent@agentondeal.local across multiple cities
+  const demoCoreInventories: Array<{
+    slug: string;
+    citySlug: string;
+    title: string;
+    summary: string;
+    category: PropertyCategory;
+    propertyType: PropertyTypeCode;
+    purpose: ListingPurpose;
+    askingPrice: number;
+    bedrooms?: number;
+    bathrooms?: number;
+    builtUpAreaSqFt?: number;
+    carpetAreaSqFt?: number;
+    facing?: FacingDirection;
+    furnishing?: FurnishingStatus;
+    possessionTimeline: string;
+    commissionExpectationPct: number;
+    connectivityHighlights: string[];
+    exactAddressLine: string;
+    unitNumberOrPlotCode: string;
+    postalCode: string;
+    lat: number;
+    lng: number;
+    sellerReferenceLabel: string;
+  }> = [
+    {
+      slug: 'demo-inv-blr-indiranagar-3bhk',
+      citySlug: 'bengaluru',
+      title: 'Corner 3 BHK Sky Residence in Indiranagar',
+      summary: 'Vastu-compliant corner apartment with dual balconies, private lift lobby, and 2 covered EV-ready bays.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.APARTMENT,
+      purpose: ListingPurpose.RESALE,
+      askingPrice: 28500000,
+      bedrooms: 3,
+      bathrooms: 3,
+      builtUpAreaSqFt: 2180,
+      carpetAreaSqFt: 1690,
+      facing: FacingDirection.EAST,
+      furnishing: FurnishingStatus.SEMI_FURNISHED,
+      possessionTimeline: 'Ready to Move',
+      commissionExpectationPct: 2.0,
+      connectivityHighlights: ['100 Feet Road (400m)', 'Indiranagar Metro (650m)', 'CBD (15 min)'],
+      exactAddressLine: 'Tower A, Flat 904, Embassy Crest Residences, 12th Main Indiranagar',
+      unitNumberOrPlotCode: 'A-904',
+      postalCode: '560038',
+      lat: 12.9784,
+      lng: 77.6408,
+      sellerReferenceLabel: 'Mandate #BLR-IND-101',
+    },
+    {
+      slug: 'demo-inv-mum-bandra-sea-view',
+      citySlug: 'mumbai',
+      title: 'Sea-Facing 4 BHK Penthouse Suite in Bandra West',
+      summary: 'High-floor luxury residence with wrap-around deck, staff quarters, and concierge-managed tower access.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.PENTHOUSE,
+      purpose: ListingPurpose.BUY,
+      askingPrice: 92000000,
+      bedrooms: 4,
+      bathrooms: 4,
+      builtUpAreaSqFt: 3250,
+      carpetAreaSqFt: 2540,
+      facing: FacingDirection.WEST,
+      furnishing: FurnishingStatus.FULLY_FURNISHED,
+      possessionTimeline: 'Immediate',
+      commissionExpectationPct: 1.5,
+      connectivityHighlights: ['Carter Road Promenade (300m)', 'BKC (12 min)', 'Sea Link (8 min)'],
+      exactAddressLine: '18th Floor, Sea Breeze Heights, Pali Hill, Bandra West',
+      unitNumberOrPlotCode: 'PH-1801',
+      postalCode: '400050',
+      lat: 19.0607,
+      lng: 72.8295,
+      sellerReferenceLabel: 'Mandate #MUM-BND-202',
+    },
+    {
+      slug: 'demo-inv-ggn-golf-course-villa',
+      citySlug: 'gurugram',
+      title: '4 BHK Luxury Builder Floor on Golf Course Road',
+      summary: 'Newly completed boutique floor with Italian marble flooring, home automation, and stilt parking for 3 cars.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.INDEPENDENT_HOUSE,
+      purpose: ListingPurpose.BUY,
+      askingPrice: 54000000,
+      bedrooms: 4,
+      bathrooms: 4,
+      builtUpAreaSqFt: 3600,
+      carpetAreaSqFt: 2850,
+      facing: FacingDirection.NORTH_EAST,
+      furnishing: FurnishingStatus.SEMI_FURNISHED,
+      possessionTimeline: 'Ready to Move',
+      commissionExpectationPct: 2.0,
+      connectivityHighlights: ['Rapid Metro Sector 54 (500m)', 'CyberHub (12 min)', 'IGI Airport (25 min)'],
+      exactAddressLine: 'Plot 42, DLF Phase 5 Enclave, Golf Course Road, Gurugram',
+      unitNumberOrPlotCode: 'FL-42-2',
+      postalCode: '122002',
+      lat: 28.4368,
+      lng: 77.0992,
+      sellerReferenceLabel: 'Mandate #GGN-GCR-303',
+    },
+    {
+      slug: 'demo-inv-hyd-jubilee-hills-villa',
+      citySlug: 'hyderabad',
+      title: 'Gated Community Triplex Villa in Jubilee Hills',
+      summary: 'Private landscaped lawn, double-height living area, and home office suite in a low-density gated enclave.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.VILLA,
+      purpose: ListingPurpose.RESALE,
+      askingPrice: 68000000,
+      bedrooms: 4,
+      bathrooms: 5,
+      builtUpAreaSqFt: 4400,
+      carpetAreaSqFt: 3650,
+      facing: FacingDirection.NORTH,
+      furnishing: FurnishingStatus.FULLY_FURNISHED,
+      possessionTimeline: 'Q2 2026',
+      commissionExpectationPct: 2.0,
+      connectivityHighlights: ['Road No. 45 (5 min)', 'HITEC City (14 min)', 'KBR Park (6 min)'],
+      exactAddressLine: 'Villa 14, Crestwood Meadows, Road No. 36, Jubilee Hills',
+      unitNumberOrPlotCode: 'V-14',
+      postalCode: '500033',
+      lat: 17.4319,
+      lng: 78.4071,
+      sellerReferenceLabel: 'Mandate #HYD-JBH-404',
+    },
+    {
+      slug: 'demo-inv-maa-omr-commercial-floor',
+      citySlug: 'chennai',
+      title: 'Grade-A Plug & Play IT Office Floor on OMR',
+      summary: 'Warm-shell + fitted 120-seat commercial floor with 100% DG backup and LEED Gold certification.',
+      category: PropertyCategory.COMMERCIAL,
+      propertyType: PropertyTypeCode.OFFICE_SPACE,
+      purpose: ListingPurpose.LEASE,
+      askingPrice: 780000,
+      builtUpAreaSqFt: 8500,
+      carpetAreaSqFt: 6800,
+      facing: FacingDirection.EAST,
+      furnishing: FurnishingStatus.FULLY_FURNISHED,
+      possessionTimeline: 'Immediate Lease',
+      commissionExpectationPct: 1.0,
+      connectivityHighlights: ['Tidel Park (1.2 km)', 'OMR IT Expressway', 'MRTS Thiruvanmiyur (8 min)'],
+      exactAddressLine: '6th Floor, Bayview Tech Park, Rajiv Gandhi Salai (OMR), Taramani',
+      unitNumberOrPlotCode: 'OFF-601',
+      postalCode: '600113',
+      lat: 12.9896,
+      lng: 80.2485,
+      sellerReferenceLabel: 'Mandate #MAA-OMR-505',
+    },
+    {
+      slug: 'demo-inv-pnq-baner-3bhk',
+      citySlug: 'pune',
+      title: '3 BHK Park-Facing Apartment in Baner',
+      summary: 'Bright corner residence overlooking green belt with clubhouse access and proximity to Balewadi High Street.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.APARTMENT,
+      purpose: ListingPurpose.RESALE,
+      askingPrice: 17500000,
+      bedrooms: 3,
+      bathrooms: 3,
+      builtUpAreaSqFt: 1720,
+      carpetAreaSqFt: 1340,
+      facing: FacingDirection.EAST,
+      furnishing: FurnishingStatus.UNFURNISHED,
+      possessionTimeline: 'Ready to Move',
+      commissionExpectationPct: 2.0,
+      connectivityHighlights: ['Balewadi High Street (4 min)', 'Mumbai-Pune Expressway (10 min)', 'Hinjewadi Phase 1 (15 min)'],
+      exactAddressLine: 'Wing C, Flat 702, Emerald Park Greens, Pancard Club Road, Baner',
+      unitNumberOrPlotCode: 'C-702',
+      postalCode: '411045',
+      lat: 18.559,
+      lng: 73.7868,
+      sellerReferenceLabel: 'Mandate #PNQ-BNR-606',
+    },
+  ];
+
+  for (const inv of demoCoreInventories) {
+    const loc = seededLocationsByCitySlug.get(inv.citySlug);
+    if (!loc) continue;
+    await prisma.propertyInventory.upsert({
+      where: { slug: inv.slug },
+      update: {
+        status: CoreInventoryStatus.OPEN_FOR_MATCHING,
+        isAvailableForMatching: true,
+      },
+      create: {
+        agentUserId: independentAgent.id,
+        title: inv.title,
+        slug: inv.slug,
+        summary: inv.summary,
+        category: inv.category,
+        propertyType: inv.propertyType,
+        purpose: inv.purpose,
+        status: CoreInventoryStatus.OPEN_FOR_MATCHING,
+        stateId: loc.stateId,
+        cityId: loc.cityId,
+        localityId: loc.localityId,
+        approxAreaLabel: loc.localityName,
+        askingPrice: inv.askingPrice,
+        bedrooms: inv.bedrooms,
+        bathrooms: inv.bathrooms,
+        builtUpAreaSqFt: inv.builtUpAreaSqFt,
+        carpetAreaSqFt: inv.carpetAreaSqFt,
+        facing: inv.facing,
+        furnishing: inv.furnishing,
+        possessionTimeline: inv.possessionTimeline,
+        commissionExpectationPct: inv.commissionExpectationPct,
+        connectivityHighlights: inv.connectivityHighlights,
+        isAvailableForMatching: true,
+        confidentialDetail: {
+          create: {
+            exactAddressLine: inv.exactAddressLine,
+            unitNumberOrPlotCode: inv.unitNumberOrPlotCode,
+            postalCode: inv.postalCode,
+            latitude: inv.lat,
+            longitude: inv.lng,
+            sellerReferenceLabel: inv.sellerReferenceLabel,
+            sellerClientName: 'Confidential Mandate Owner',
+            sellerClientPhone: '+919900099999',
+            ownerAuthorizationNote: 'Exclusive signed mandate verified by Agent On Deal',
+          },
+        },
       },
     });
   }

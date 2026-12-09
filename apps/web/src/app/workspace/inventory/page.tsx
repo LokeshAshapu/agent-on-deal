@@ -48,6 +48,7 @@ interface InventoryFormState {
   category: PropertyCategory;
   propertyType: PropertyTypeCode;
   purpose: ListingPurpose;
+  stateId: string;
   cityId: string;
   localityId: string;
   askingPrice: string;
@@ -80,6 +81,7 @@ const INITIAL_FORM: InventoryFormState = {
   category: PropertyCategory.RESIDENTIAL,
   propertyType: PropertyTypeCode.APARTMENT,
   purpose: ListingPurpose.RESALE,
+  stateId: '',
   cityId: '',
   localityId: '',
   askingPrice: '15000000',
@@ -114,6 +116,7 @@ function formFromItem(item: CoreInventoryOwnerItem): InventoryFormState {
     category: item.category,
     propertyType: item.propertyType,
     purpose: item.purpose,
+    stateId: item.stateId,
     cityId: item.cityId,
     localityId: item.localityId,
     askingPrice: String(item.askingPrice),
@@ -144,7 +147,7 @@ function formFromItem(item: CoreInventoryOwnerItem): InventoryFormState {
 export default function BusinessInventoryPage() {
   const { user, accessToken } = useBusinessStore();
   const queryClient = useQueryClient();
-  const { cities, citiesById } = useLocationsHierarchy();
+  const { states, cities, citiesById } = useLocationsHierarchy();
 
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [formOpen, setFormOpen] = React.useState(false);
@@ -172,12 +175,17 @@ export default function BusinessInventoryPage() {
     if (!form.cityId && firstCity) {
       setForm((prev) => ({
         ...prev,
+        stateId: prev.stateId || firstCity.stateId,
         cityId: firstCity.id,
         localityId: firstCity.localities[0]?.id ?? '',
       }));
     }
   }, [cities, form.cityId]);
 
+  const stateCities = React.useMemo(
+    () => (form.stateId ? cities.filter((c) => c.stateId === form.stateId) : cities),
+    [cities, form.stateId],
+  );
   const selectedCity = citiesById.get(form.cityId);
   const localities = selectedCity?.localities ?? [];
 
@@ -508,6 +516,34 @@ export default function BusinessInventoryPage() {
                 </div>
 
                 <div>
+                  <Label htmlFor="inv-state">State / Union Territory</Label>
+                  <Select
+                    id="inv-state"
+                    value={form.stateId}
+                    onChange={(e) => {
+                      const nextStateId = e.target.value;
+                      const matchingCities = nextStateId
+                        ? cities.filter((c) => c.stateId === nextStateId)
+                        : cities;
+                      const firstCity = matchingCities[0];
+                      setForm((p) => ({
+                        ...p,
+                        stateId: nextStateId,
+                        cityId: firstCity?.id ?? '',
+                        localityId: firstCity?.localities[0]?.id ?? '',
+                      }));
+                    }}
+                  >
+                    <option value="">All States</option>
+                    {states.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+
+                <div>
                   <Label htmlFor="inv-city">City</Label>
                   <Select
                     id="inv-city"
@@ -516,13 +552,14 @@ export default function BusinessInventoryPage() {
                       const nextCity = citiesById.get(e.target.value);
                       setForm((p) => ({
                         ...p,
+                        stateId: nextCity?.stateId ?? p.stateId,
                         cityId: e.target.value,
                         localityId: nextCity?.localities[0]?.id ?? '',
                       }));
                     }}
                   >
                     <option value="">Select city</option>
-                    {cities.map((c) => (
+                    {stateCities.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} ({c.stateName})
                       </option>
@@ -633,12 +670,111 @@ export default function BusinessInventoryPage() {
               </div>
             </div>
 
+            <div className="space-y-4 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#181818]">
+                  Section 2 · Property Photos &amp; Confidential Documents
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#525252]">
+                  Attach property images and confidential ownership/mandate documents directly while saving this listing.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Property Photos (PNG / JPG / WEBP)</Label>
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D4D4D4] bg-white px-4 py-3 text-xs font-semibold text-[#181818] hover:border-[#991B1B]">
+                    <ImagePlus className="h-4 w-4 text-[#991B1B]" />
+                    <span>Select Property Images</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files ?? []);
+                        if (files.length > 0) {
+                          setPendingMediaFiles((prev) => [...prev, ...files]);
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {pendingMediaFiles.length > 0 ? (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {pendingMediaFiles.map((file, idx) => (
+                        <div
+                          key={`${file.name}-${idx}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E5E5] bg-white px-2.5 py-1 text-[11px] font-medium text-[#181818]"
+                        >
+                          <span className="max-w-[160px] truncate">{file.name}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${file.name}`}
+                            onClick={() =>
+                              setPendingMediaFiles((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-[#991B1B] hover:text-[#7F1D1D]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Confidential Documents (Private Vault — PDF / Image)</Label>
+                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#FECACA] bg-white px-4 py-3 text-xs font-semibold text-[#181818] hover:border-[#991B1B]">
+                    <UploadCloud className="h-4 w-4 text-[#991B1B]" />
+                    <span>Select Ownership / Mandate Docs</span>
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files ?? []);
+                        if (files.length > 0) {
+                          setPendingDocFiles((prev) => [...prev, ...files]);
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                  {pendingDocFiles.length > 0 ? (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {pendingDocFiles.map((file, idx) => (
+                        <div
+                          key={`${file.name}-${idx}`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECACA] bg-white px-2.5 py-1 text-[11px] font-medium text-[#7F1D1D]"
+                        >
+                          <span className="max-w-[160px] truncate">{file.name}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${file.name}`}
+                            onClick={() =>
+                              setPendingDocFiles((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="text-[#991B1B] hover:text-[#7F1D1D]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
             <div className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Lock className="h-4 w-4 text-[#991B1B]" />
                   <p className="text-xs font-bold uppercase tracking-wide text-[#991B1B]">
-                    Section 2 · Confidential Isolation (Strictly Locked From Partners)
+                    Section 3 · Confidential Isolation (Strictly Locked From Partners)
                   </p>
                 </div>
                 <Badge tone="red">Confidential Locked</Badge>
@@ -734,105 +870,6 @@ export default function BusinessInventoryPage() {
                     onChange={(e) => setForm((p) => ({ ...p, ownerAuthorizationNote: e.target.value }))}
                     placeholder="Signed mandate letter on file"
                   />
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4 rounded-xl border border-[#E5E5E5] bg-[#FAFAFA] p-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#181818]">
-                  Section 3 · Property Photos &amp; Confidential Documents
-                </p>
-                <p className="mt-0.5 text-[11px] text-[#525252]">
-                  Attach property images and confidential ownership/mandate documents directly while saving this listing.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>Property Photos (PNG / JPG / WEBP)</Label>
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D4D4D4] bg-white px-4 py-3 text-xs font-semibold text-[#181818] hover:border-[#991B1B]">
-                    <ImagePlus className="h-4 w-4 text-[#991B1B]" />
-                    <span>Select Property Images</span>
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/png,image/jpeg,image/webp"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const files = Array.from(e.target.files ?? []);
-                        if (files.length > 0) {
-                          setPendingMediaFiles((prev) => [...prev, ...files]);
-                        }
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {pendingMediaFiles.length > 0 ? (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {pendingMediaFiles.map((file, idx) => (
-                        <div
-                          key={`${file.name}-${idx}`}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E5E5] bg-white px-2.5 py-1 text-[11px] font-medium text-[#181818]"
-                        >
-                          <span className="max-w-[160px] truncate">{file.name}</span>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${file.name}`}
-                            onClick={() =>
-                              setPendingMediaFiles((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="text-[#991B1B] hover:text-[#7F1D1D]"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="space-y-2">
-                  <Label>Confidential Documents (Private Vault — PDF / Image)</Label>
-                  <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#FECACA] bg-white px-4 py-3 text-xs font-semibold text-[#181818] hover:border-[#991B1B]">
-                    <UploadCloud className="h-4 w-4 text-[#991B1B]" />
-                    <span>Select Ownership / Mandate Docs</span>
-                    <input
-                      type="file"
-                      multiple
-                      accept=".pdf,.png,.jpg,.jpeg"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const files = Array.from(e.target.files ?? []);
-                        if (files.length > 0) {
-                          setPendingDocFiles((prev) => [...prev, ...files]);
-                        }
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
-                  {pendingDocFiles.length > 0 ? (
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {pendingDocFiles.map((file, idx) => (
-                        <div
-                          key={`${file.name}-${idx}`}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#FECACA] bg-white px-2.5 py-1 text-[11px] font-medium text-[#7F1D1D]"
-                        >
-                          <span className="max-w-[160px] truncate">{file.name}</span>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${file.name}`}
-                            onClick={() =>
-                              setPendingDocFiles((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="text-[#991B1B] hover:text-[#7F1D1D]"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
                 </div>
               </div>
             </div>
