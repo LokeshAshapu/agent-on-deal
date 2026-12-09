@@ -716,6 +716,10 @@ export function createCoreApi(client: CoreApiTransport) {
         ),
       listDirectory: (query?: { stateId?: string; cityId?: string; search?: string; verifiedOnly?: boolean; page?: number; limit?: number }) =>
         client.get<CoreDirectoryAgentItem[]>('/core/agents/directory', query),
+      listInventoryCities: (stateId?: string) =>
+        client.get<
+          Array<{ id: string; name: string; stateId: string; stateName: string; inventoryCount: number }>
+        >('/core/agents/directory/inventory-cities', stateId ? { stateId } : undefined),
       listConnections: () =>
         client.get<
           Array<{

@@ -7,7 +7,10 @@ import {
   BillingInterval,
   CmsPublishStatus,
   ConstructionStatus,
+  CoreAgentApprovalStatus,
   CoreInventoryStatus,
+  CoreMatchStatus,
+  CoreRequirementStatus,
   FacingDirection,
   FurnishingStatus,
   LeadPriority,
@@ -1869,6 +1872,321 @@ async function main() {
         },
       },
     });
+  }
+
+  // 14. Ensure Clean Core AgentProfiles + Matching Partner Agent Accounts & Buyer Requirements
+  await prisma.agentProfile.upsert({
+    where: { userId: independentAgent.id },
+    update: {
+      approvalStatus: CoreAgentApprovalStatus.APPROVED,
+      verificationStatus: VerificationStatus.VERIFIED,
+      isNetworkDirectoryVisible: true,
+      primaryCityId: bengaluru.id,
+    },
+    create: {
+      userId: independentAgent.id,
+      displayName: independentAgent.fullName,
+      bio: 'RERA-registered luxury residential consultant advising buyers & sellers across India.',
+      primaryCityId: bengaluru.id,
+      reraRegistrationNumber: 'PRM/KA/RERA/1251/446/AG/210301/002411',
+      reraStateCode: 'KA',
+      experienceYears: 9,
+      specialisations: ['Luxury Apartments', 'Indiranagar & Whitefield', 'NRI Advisory'],
+      languages: ['English', 'Hindi', 'Kannada'],
+      verificationStatus: VerificationStatus.VERIFIED,
+      approvalStatus: CoreAgentApprovalStatus.APPROVED,
+      isNetworkDirectoryVisible: true,
+      rankingScore: 92,
+    },
+  });
+
+  const partnerMumbai = await ensureUser({
+    email: 'partner.mumbai@agentondeal.local',
+    fullName: 'Ananya Deshmukh',
+    slug: 'ananya-deshmukh-partner',
+    phone: '+919900000101',
+    roles: [SystemRole.INDEPENDENT_AGENT],
+    cityId: mumbai.id,
+    verified: true,
+    experienceYears: 8,
+    specialisations: ['Bandra West Luxury', 'Pune Residential', 'HNI Mandates'],
+    bio: 'RERA-verified buyer advisory specialist covering Mumbai Western Suburbs & Pune.',
+  });
+
+  const partnerNcr = await ensureUser({
+    email: 'partner.ncr@agentondeal.local',
+    fullName: 'Kabir Malhotra',
+    slug: 'kabir-malhotra-partner',
+    phone: '+919900000102',
+    roles: [SystemRole.INDEPENDENT_AGENT],
+    cityId: gurugram.id,
+    verified: true,
+    experienceYears: 11,
+    specialisations: ['Golf Course Road', 'Luxury Builder Floors', 'Corporate Relocation'],
+    bio: 'NCR real estate advisor representing pre-approved HNI buyer families in Gurugram.',
+  });
+
+  const partnerSouth = await ensureUser({
+    email: 'partner.south@agentondeal.local',
+    fullName: 'Divya Nair',
+    slug: 'divya-nair-partner',
+    phone: '+919900000103',
+    roles: [SystemRole.INDEPENDENT_AGENT],
+    cityId: hyderabad.id,
+    verified: true,
+    experienceYears: 7,
+    specialisations: ['Bengaluru & Hyderabad Villas', 'Chennai OMR Commercial', 'IT Leases'],
+    bio: 'South India multi-city buyer & corporate leasing advisor.',
+  });
+
+  const partnerSpecs = [
+    {
+      user: partnerMumbai,
+      cityId: mumbai.id,
+      stateCode: 'MH',
+      rera: 'A51800024910',
+      exp: 8,
+      specs: ['Bandra West Luxury', 'Pune Residential', 'HNI Mandates'],
+    },
+    {
+      user: partnerNcr,
+      cityId: gurugram.id,
+      stateCode: 'HR',
+      rera: 'RC/HARERA/GGM/1890/1485/2022/21',
+      exp: 11,
+      specs: ['Golf Course Road', 'Luxury Builder Floors'],
+    },
+    {
+      user: partnerSouth,
+      cityId: hyderabad.id,
+      stateCode: 'TG',
+      rera: 'A02200003812',
+      exp: 7,
+      specs: ['Bengaluru & Hyderabad Villas', 'Chennai OMR Commercial'],
+    },
+  ];
+
+  const partnerProfileByUserId = new Map<string, string>();
+  for (const p of partnerSpecs) {
+    const profile = await prisma.agentProfile.upsert({
+      where: { userId: p.user.id },
+      update: {
+        approvalStatus: CoreAgentApprovalStatus.APPROVED,
+        verificationStatus: VerificationStatus.VERIFIED,
+        isNetworkDirectoryVisible: true,
+        primaryCityId: p.cityId,
+      },
+      create: {
+        userId: p.user.id,
+        displayName: p.user.fullName,
+        bio: `Verified RERA partner advisor (${p.stateCode}).`,
+        primaryCityId: p.cityId,
+        reraRegistrationNumber: p.rera,
+        reraStateCode: p.stateCode,
+        experienceYears: p.exp,
+        specialisations: p.specs,
+        languages: ['English', 'Hindi'],
+        verificationStatus: VerificationStatus.VERIFIED,
+        approvalStatus: CoreAgentApprovalStatus.APPROVED,
+        isNetworkDirectoryVisible: true,
+        rankingScore: 88,
+      },
+    });
+    partnerProfileByUserId.set(p.user.id, profile.id);
+  }
+
+  const demoMatchingRequirements: Array<{
+    agentUserId: string;
+    citySlug: string;
+    title: string;
+    summary: string;
+    category: PropertyCategory;
+    propertyType: PropertyTypeCode;
+    purpose: ListingPurpose;
+    budgetMin: number;
+    budgetMax: number;
+    minBedrooms?: number;
+    minAreaSqFt?: number;
+    maxAreaSqFt?: number;
+    buyerName: string;
+  }> = [
+    {
+      agentUserId: partnerMumbai.id,
+      citySlug: 'mumbai',
+      title: 'HNI Buyer Seeking 4 BHK Sea-Facing Flat in Bandra West',
+      summary: 'Pre-approved cash buyer looking for high-floor 4 BHK residence near Pali Hill / Carter Road.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.FLAT,
+      purpose: ListingPurpose.BUY,
+      budgetMin: 80000000,
+      budgetMax: 105000000,
+      minBedrooms: 4,
+      minAreaSqFt: 2800,
+      maxAreaSqFt: 3800,
+      buyerName: 'Siddharth Parekh',
+    },
+    {
+      agentUserId: partnerMumbai.id,
+      citySlug: 'pune',
+      title: 'Family Buyer Looking for 3 BHK Apartment in Baner',
+      summary: 'IT executive family seeking ready-to-move 3 BHK apartment overlooking green belt in Baner.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.APARTMENT,
+      purpose: ListingPurpose.RESALE,
+      budgetMin: 15000000,
+      budgetMax: 20000000,
+      minBedrooms: 3,
+      minAreaSqFt: 1500,
+      maxAreaSqFt: 2100,
+      buyerName: 'Nikhil Joshi',
+    },
+    {
+      agentUserId: partnerNcr.id,
+      citySlug: 'gurugram',
+      title: 'Corporate CXO Seeking 4 BHK Luxury Floor on Golf Course Road',
+      summary: 'Ready-to-move 4 BHK luxury floor in DLF Phase 5 with 3-car stilt parking.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.INDEPENDENT_HOUSE,
+      purpose: ListingPurpose.BUY,
+      budgetMin: 48000000,
+      budgetMax: 62000000,
+      minBedrooms: 4,
+      minAreaSqFt: 3200,
+      maxAreaSqFt: 4200,
+      buyerName: 'Rajeev Khanna',
+    },
+    {
+      agentUserId: partnerSouth.id,
+      citySlug: 'bengaluru',
+      title: 'NRI Buyer Seeking 3 BHK East-Facing Apartment in Indiranagar',
+      summary: 'Vastu-compliant 3 BHK corner apartment near 100 Feet Road / Metro.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.APARTMENT,
+      purpose: ListingPurpose.RESALE,
+      budgetMin: 24000000,
+      budgetMax: 32000000,
+      minBedrooms: 3,
+      minAreaSqFt: 1900,
+      maxAreaSqFt: 2500,
+      buyerName: 'Arvind Menon',
+    },
+    {
+      agentUserId: partnerSouth.id,
+      citySlug: 'hyderabad',
+      title: 'Founder Family Seeking Gated Triplex Villa in Jubilee Hills',
+      summary: '4 BHK landscaped villa in a low-density gated community near Road No. 36 / 45.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.VILLA,
+      purpose: ListingPurpose.RESALE,
+      budgetMin: 60000000,
+      budgetMax: 75000000,
+      minBedrooms: 4,
+      minAreaSqFt: 3800,
+      maxAreaSqFt: 5000,
+      buyerName: 'Prashanth Reddy',
+    },
+    {
+      agentUserId: partnerSouth.id,
+      citySlug: 'chennai',
+      title: 'SaaS Company Seeking Fitted IT Office Floor on OMR',
+      summary: '100+ seat plug-and-play commercial floor with DG backup near Tidel Park / Taramani.',
+      category: PropertyCategory.COMMERCIAL,
+      propertyType: PropertyTypeCode.OFFICE_SPACE,
+      purpose: ListingPurpose.LEASE,
+      budgetMin: 650000,
+      budgetMax: 900000,
+      minAreaSqFt: 7000,
+      maxAreaSqFt: 10000,
+      buyerName: 'Karthik Subramanian (VP Ops)',
+    },
+  ];
+
+  let mumbaiReqId: string | null = null;
+  for (const reqSpec of demoMatchingRequirements) {
+    const loc = seededLocationsByCitySlug.get(reqSpec.citySlug);
+    if (!loc) continue;
+    const existingReq = await prisma.coreRequirement.findFirst({
+      where: {
+        agentUserId: reqSpec.agentUserId,
+        title: reqSpec.title,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+
+    if (existingReq) {
+      if (reqSpec.citySlug === 'mumbai') mumbaiReqId = existingReq.id;
+      continue;
+    }
+
+    const createdReq = await prisma.coreRequirement.create({
+      data: {
+        agentUserId: reqSpec.agentUserId,
+        agentProfileId: partnerProfileByUserId.get(reqSpec.agentUserId) ?? null,
+        title: reqSpec.title,
+        summary: reqSpec.summary,
+        category: reqSpec.category,
+        propertyType: reqSpec.propertyType,
+        purpose: reqSpec.purpose,
+        status: CoreRequirementStatus.OPEN_FOR_MATCHING,
+        cityId: loc.cityId,
+        budgetMin: reqSpec.budgetMin,
+        budgetMax: reqSpec.budgetMax,
+        minBedrooms: reqSpec.minBedrooms,
+        minAreaSqFt: reqSpec.minAreaSqFt,
+        maxAreaSqFt: reqSpec.maxAreaSqFt,
+        urgencyLabel: 'Closing within 30–45 days',
+        preferredLocalities: {
+          create: [{ localityId: loc.localityId }],
+        },
+        confidentialDetail: {
+          create: {
+            buyerClientName: reqSpec.buyerName,
+            buyerClientPhone: '+919900088888',
+            buyerFundingNote: 'Pre-approved / verified funds ready for inspection',
+          },
+        },
+      },
+      select: { id: true },
+    });
+
+    if (reqSpec.citySlug === 'mumbai') {
+      mumbaiReqId = createdReq.id;
+    }
+  }
+
+  // Create 1 incoming match request for agent@agentondeal.local so Matches tab shows an immediate actionable match
+  if (mumbaiReqId) {
+    const mumbaiInv = await prisma.propertyInventory.findUnique({
+      where: { slug: 'demo-inv-mum-bandra-sea-view' },
+      select: { id: true },
+    });
+    if (mumbaiInv) {
+      const existingMatch = await prisma.coreMatch.findFirst({
+        where: { inventoryId: mumbaiInv.id, requirementId: mumbaiReqId },
+        select: { id: true },
+      });
+      if (!existingMatch) {
+        await prisma.coreMatch.create({
+          data: {
+            inventoryId: mumbaiInv.id,
+            requirementId: mumbaiReqId,
+            inventoryAgentUserId: independentAgent.id,
+            requirementAgentUserId: partnerMumbai.id,
+            matchScore: 94,
+            matchReasonsJson: [
+              'Exact city & Bandra West locality match',
+              'Budget band overlaps asking price (₹9.2 Cr)',
+              '4 BHK configuration & BUY purpose aligned',
+            ],
+            status: CoreMatchStatus.REQUESTED,
+            requestedByUserId: partnerMumbai.id,
+            requestedAt: new Date(),
+            expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000),
+          },
+        });
+      }
+    }
   }
 
   console.log('Seed completed successfully.');

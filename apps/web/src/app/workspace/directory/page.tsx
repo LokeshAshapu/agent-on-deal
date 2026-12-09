@@ -23,17 +23,20 @@ import { businessApi, useBusinessStore } from '@/lib/business-store';
 export default function BusinessPartnerDirectoryPage() {
   const { user, accessToken } = useBusinessStore();
   const queryClient = useQueryClient();
-  const { states, cities } = useLocationsHierarchy();
+  const { states } = useLocationsHierarchy();
   const [stateId, setStateId] = React.useState('');
   const [cityId, setCityId] = React.useState('');
   const [search, setSearch] = React.useState('');
   const [verifiedOnly, setVerifiedOnly] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{ ok?: string; err?: string }>({});
 
-  const filteredCities = React.useMemo(() => {
-    if (!stateId) return cities;
-    return states.find((s) => s.id === stateId)?.cities ?? [];
-  }, [stateId, states, cities]);
+  const inventoryCitiesQuery = useQuery({
+    queryKey: ['core-agent-directory-inventory-cities', user?.id, stateId],
+    enabled: Boolean(user && accessToken),
+    queryFn: async () => (await businessApi.core.agents.listInventoryCities(stateId || undefined)).data,
+  });
+
+  const filteredCities = inventoryCitiesQuery.data ?? [];
 
   const directoryQuery = useQuery({
     queryKey: ['core-agent-directory', user?.id, stateId, cityId, search, verifiedOnly],

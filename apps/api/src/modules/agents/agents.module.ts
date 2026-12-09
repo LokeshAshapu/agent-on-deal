@@ -660,6 +660,45 @@ export class AgentsService {
     };
   }
 
+  async listInventoryCities(caller: AuthenticatedRequestUser, stateId?: string) {
+    const isAdmin = caller.roles.some((r) => PLATFORM_ADMIN_ROLES.has(r));
+    if (!isAdmin) {
+      await this.assertApprovedActiveAgent(caller.userId);
+    }
+
+    const grouped = await this.prisma.propertyInventory.groupBy({
+      by: ['cityId'],
+      where: {
+        deletedAt: null,
+        status: 'OPEN_FOR_MATCHING',
+        ...(stateId ? { stateId } : {}),
+      },
+      _count: { _all: true },
+    });
+
+    if (grouped.length === 0) return [];
+
+    const cities = await this.prisma.city.findMany({
+      where: { id: { in: grouped.map((g) => g.cityId) } },
+      orderBy: { name: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        stateId: true,
+        state: { select: { name: true } },
+      },
+    });
+
+    const countByCityId = new Map(grouped.map((g) => [g.cityId, g._count?._all ?? 0]));
+    return cities.map((c) => ({
+      id: c.id,
+      name: c.name,
+      stateId: c.stateId,
+      stateName: c.state.name,
+      inventoryCount: countByCityId.get(c.id) ?? 0,
+    }));
+  }
+
   async getNetworkDirectory(
     caller: AuthenticatedRequestUser,
     query: ReturnType<typeof agentDirectoryQuerySchema.parse>,
@@ -675,6 +714,15 @@ export class AgentsService {
         OR: [
           { primaryCity: { stateId: query.stateId } },
           { serviceAreas: { some: { city: { stateId: query.stateId } } } },
+          {
+            inventories: {
+              some: {
+                deletedAt: null,
+                status: 'OPEN_FOR_MATCHING',
+                stateId: query.stateId,
+              },
+            },
+          },
         ],
       });
     }
@@ -683,6 +731,15 @@ export class AgentsService {
         OR: [
           { primaryCityId: query.cityId },
           { serviceAreas: { some: { cityId: query.cityId } } },
+          {
+            inventories: {
+              some: {
+                deletedAt: null,
+                status: 'OPEN_FOR_MATCHING',
+                cityId: query.cityId,
+              },
+            },
+          },
         ],
       });
     }
@@ -1258,6 +1315,15 @@ export class AgentsController {
     @Param('docType') docType: string,
   ) {
     return this.agents.downloadOwnVerificationDoc(user.userId, docType);
+  }
+
+  @ApiBearerAuth()
+  @Get('directory/inventory-cities')
+  listInventoryCities(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Query('stateId') stateId?: string,
+  ) {
+    return this.agents.listInventoryCities(user, stateId);
   }
 
   @ApiBearerAuth()
