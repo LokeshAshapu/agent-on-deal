@@ -28,7 +28,7 @@ export default function BusinessMatchesPage() {
 
   const [activeTab, setActiveTab] = React.useState<'DISCOVER' | 'COLLABORATIONS'>('DISCOVER');
   const [discoverDirection, setDiscoverDirection] = React.useState<'FOR_REQUIREMENT' | 'FOR_INVENTORY'>(
-    'FOR_REQUIREMENT',
+    'FOR_INVENTORY',
   );
   const [selectedReqId, setSelectedReqId] = React.useState('');
   const [selectedInvId, setSelectedInvId] = React.useState('');
@@ -93,8 +93,8 @@ export default function BusinessMatchesPage() {
     if (myInventoryQuery.isSuccess && myRequirementsQuery.isSuccess) {
       const hasInv = (myInventoryQuery.data?.length ?? 0) > 0;
       const hasReq = (myRequirementsQuery.data?.length ?? 0) > 0;
-      if (hasInv && !hasReq) {
-        setDiscoverDirection('FOR_INVENTORY');
+      if (!hasInv && hasReq) {
+        setDiscoverDirection('FOR_REQUIREMENT');
       }
     }
   }, [hasExplicitDirectionParam, myInventoryQuery.isSuccess, myInventoryQuery.data, myRequirementsQuery.isSuccess, myRequirementsQuery.data]);
