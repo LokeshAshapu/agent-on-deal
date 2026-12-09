@@ -188,6 +188,39 @@ export class MessagingService {
 
     return message;
   }
+
+  async startDirectConversation(userId: string, recipientUserId: string) {
+    if (userId === recipientUserId) {
+      throw new BadRequestException({
+        code: 'SELF_CONVERSATION_NOT_ALLOWED',
+        message: 'Cannot start a direct conversation with yourself.',
+      });
+    }
+    await this.agents.ensureAgentProfile(userId);
+    await this.agents.ensureAgentProfile(recipientUserId);
+
+    const existing = await this.prisma.coreConversation.findFirst({
+      where: {
+        collaborationId: null,
+        OR: [
+          { participantOneUserId: userId, participantTwoUserId: recipientUserId },
+          { participantOneUserId: recipientUserId, participantTwoUserId: userId },
+        ],
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      return { conversationId: existing.id };
+    }
+    const created = await this.prisma.coreConversation.create({
+      data: {
+        participantOneUserId: userId,
+        participantTwoUserId: recipientUserId,
+      },
+      select: { id: true },
+    });
+    return { conversationId: created.id };
+  }
 }
 
 @ApiTags('core-messaging')
@@ -207,6 +240,14 @@ export class MessagingController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.messaging.getMessages(user.userId, id);
+  }
+
+  @Post('direct/:recipientUserId')
+  startDirectConversation(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('recipientUserId', ParseUUIDPipe) recipientUserId: string,
+  ) {
+    return this.messaging.startDirectConversation(user.userId, recipientUserId);
   }
 
   @Post('conversations/:id/messages')

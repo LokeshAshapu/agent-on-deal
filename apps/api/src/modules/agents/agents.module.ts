@@ -954,22 +954,16 @@ export class AgentsService {
 
   async getConnectedPartnerProfile(userId: string, partnerUserId: string) {
     await this.assertApprovedActiveAgent(userId);
-    const connection = await this.prisma.coreAgentConnection.findFirst({
+    const existingConv = await this.prisma.coreConversation.findFirst({
       where: {
-        status: CoreAgentConnectionStatus.ACCEPTED,
+        collaborationId: null,
         OR: [
-          { requesterUserId: userId, recipientUserId: partnerUserId },
-          { requesterUserId: partnerUserId, recipientUserId: userId },
+          { participantOneUserId: userId, participantTwoUserId: partnerUserId },
+          { participantOneUserId: partnerUserId, participantTwoUserId: userId },
         ],
       },
-      include: { conversations: { select: { id: true }, take: 1 } },
+      select: { id: true },
     });
-
-    if (!connection) {
-      throw new ForbiddenException(
-        'Connect and wait for partner acceptance before viewing their full profile.',
-      );
-    }
 
     const partner = await this.prisma.user.findUnique({
       where: { id: partnerUserId },
@@ -998,72 +992,9 @@ export class AgentsService {
       throw new NotFoundException('Partner agent profile not found');
     }
 
-    const [inventories, requirements] = await Promise.all([
-      this.prisma.propertyInventory.findMany({
-        where: { agentUserId: partnerUserId, deletedAt: null, status: 'OPEN_FOR_MATCHING' },
-        orderBy: { updatedAt: 'desc' },
-        take: 24,
-        select: {
-          id: true,
-          title: true,
-          summary: true,
-          approxAreaLabel: true,
-          askingPrice: true,
-          currency: true,
-          category: true,
-          propertyType: true,
-          purpose: true,
-          bedrooms: true,
-          builtUpAreaSqFt: true,
-          media: {
-            orderBy: { sortOrder: 'asc' },
-            take: 1,
-            select: { id: true, url: true, caption: true },
-          },
-        },
-      }),
-      this.prisma.coreRequirement.findMany({
-        where: { agentUserId: partnerUserId, deletedAt: null, status: 'OPEN_FOR_MATCHING' },
-        orderBy: { updatedAt: 'desc' },
-        take: 24,
-        select: {
-          id: true,
-          title: true,
-          summary: true,
-          category: true,
-          propertyType: true,
-          purpose: true,
-          budgetMin: true,
-          budgetMax: true,
-          currency: true,
-          minBedrooms: true,
-          city: { select: { name: true } },
-          preferredLocalities: { select: { locality: { select: { name: true } } } },
-        },
-      }),
-    ]);
-
-    const inventoryIds = inventories.map((i) => i.id);
-    const collaborations =
-      inventoryIds.length > 0
-        ? await this.prisma.coreCollaboration.findMany({
-            where: {
-              OR: [{ inventoryAgentUserId: userId }, { requirementAgentUserId: userId }],
-              match: { inventoryId: { in: inventoryIds } },
-            },
-            select: {
-              id: true,
-              match: { select: { inventoryId: true } },
-            },
-          })
-        : [];
-    const collabByInventoryId = new Map(
-      collaborations.map((c) => [c.match.inventoryId, c.id]),
-    );
-
     const prof = partner.coreAgentProfile;
     return {
-      conversationId: connection.conversations[0]?.id ?? null,
+      conversationId: existingConv?.id ?? null,
       agent: {
         userId: partner.id,
         fullName: prof.displayName || partner.fullName,
@@ -1079,17 +1010,9 @@ export class AgentsService {
         primaryCityName: prof.primaryCity?.name ?? null,
         agencyName: prof.agencyOrganisation?.name ?? null,
       },
-      inventories: inventories.map((i) => ({
-        ...i,
-        askingPrice: Number(i.askingPrice),
-        collaborationId: collabByInventoryId.get(i.id) ?? null,
-      })),
-      requirements: requirements.map((r) => ({
-        ...r,
-        budgetMin: Number(r.budgetMin),
-        budgetMax: Number(r.budgetMax),
-        preferredLocalityNames: r.preferredLocalities.map((l) => l.locality.name),
-      })),
+      // Strict privacy: agents cannot browse or view another agent's inventories or buyer requirements
+      inventories: [],
+      requirements: [],
     };
   }
 

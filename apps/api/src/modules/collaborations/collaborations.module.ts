@@ -26,6 +26,7 @@ import { AuthenticatedRequestUser, CurrentUser } from '../../common/decorators/a
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AgentsModule, AgentsService } from '../agents/agents.module';
+import { CoreMatchingModule, CoreMatchingService } from '../core-matching/core-matching.module';
 import { DisclosureModule, DisclosureService } from '../disclosure/disclosure.module';
 import { NotificationsService } from '../notifications/notifications.module';
 import { RealtimeGateway } from '../realtime/realtime.module';
@@ -36,6 +37,7 @@ export class CollaborationsService {
     private readonly prisma: PrismaService,
     private readonly agents: AgentsService,
     private readonly disclosure: DisclosureService,
+    private readonly matching: CoreMatchingService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
     private readonly realtime: RealtimeGateway,
@@ -435,6 +437,102 @@ export class CollaborationsService {
 
     return updated;
   }
+
+  async notAFitAndRematch(userId: string, matchId: string, reason?: string) {
+    const match = await this.prisma.coreMatch.findUnique({ where: { id: matchId } });
+    if (!match) {
+      throw new NotFoundException('Match not found');
+    }
+    if (userId !== match.inventoryAgentUserId && userId !== match.requirementAgentUserId) {
+      throw new ForbiddenException('You are not a participant in this match.');
+    }
+
+    const now = new Date();
+    const note = reason?.trim() || 'Deal marked as not a fit — searching for next match';
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.coreMatch.update({
+        where: { id: match.id },
+        data: {
+          status: CoreMatchStatus.DECLINED,
+          declinedAt: now,
+          responseNote: note,
+        },
+      });
+
+      const collab = await tx.coreCollaboration.findUnique({
+        where: { matchId: match.id },
+        select: { id: true },
+      });
+      if (collab) {
+        await tx.coreCollaboration.update({
+          where: { id: collab.id },
+          data: {
+            status: CoreCollaborationStatus.CANCELLED,
+          },
+        });
+        const conv = await tx.coreConversation.findFirst({
+          where: { collaborationId: collab.id },
+          select: { id: true },
+        });
+        if (conv) {
+          await tx.coreMessage.create({
+            data: {
+              conversationId: conv.id,
+              senderUserId: userId,
+              body: `[Match Closed · Not a Fit] ${note}. Both agents are now eligible for automatic re-matching with other partners.`,
+            },
+          });
+        }
+      }
+    });
+
+    const counterpartUserId =
+      userId === match.inventoryAgentUserId
+        ? match.requirementAgentUserId
+        : match.inventoryAgentUserId;
+
+    await Promise.all([
+      this.audit.log({
+        actorUserId: userId,
+        action: 'CORE_MATCH_NOT_A_FIT_REMATCH',
+        resourceType: 'CORE_MATCH',
+        resourceId: match.id,
+        metadata: { reason: note },
+      }),
+      this.notifications.notifyUser({
+        userId: counterpartUserId,
+        title: 'Match Closed — Re-Matching Active',
+        body: 'This match was marked as not a fit. The system is automatically finding your next compatible match.',
+        category: 'CORE_AUTO_REMATCH',
+        actionUrl: '/matches',
+      }),
+    ]);
+
+    const [invRematch, reqRematch] = await Promise.all([
+      this.matching.autoMatchForInventory(match.inventoryId).catch(() => null),
+      this.matching.autoMatchForRequirement(match.requirementId).catch(() => null),
+    ]);
+
+    try {
+      this.realtime.emitToUser(userId, 'core:match:updated', {
+        matchId: match.id,
+        status: CoreMatchStatus.DECLINED,
+      });
+      this.realtime.emitToUser(counterpartUserId, 'core:match:updated', {
+        matchId: match.id,
+        status: CoreMatchStatus.DECLINED,
+      });
+    } catch {
+      // Best-effort realtime notification
+    }
+
+    return {
+      closedMatchId: match.id,
+      newInventoryMatchCreated: Boolean(invRematch),
+      newRequirementMatchCreated: Boolean(reqRematch),
+    };
+  }
 }
 
 @ApiTags('core-collaborations')
@@ -467,10 +565,19 @@ export class CollaborationsController {
   ) {
     return this.collaborations.cancelMatchRequest(user.userId, matchId, dto.reason);
   }
+
+  @Post('matches/:matchId/not-a-fit')
+  notAFitAndRematch(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @Body() body: { reason?: string },
+  ) {
+    return this.collaborations.notAFitAndRematch(user.userId, matchId, body?.reason);
+  }
 }
 
 @Module({
-  imports: [AgentsModule, DisclosureModule],
+  imports: [AgentsModule, DisclosureModule, CoreMatchingModule],
   controllers: [CollaborationsController],
   providers: [CollaborationsService],
   exports: [CollaborationsService],

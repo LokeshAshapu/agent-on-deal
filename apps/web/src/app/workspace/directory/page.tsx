@@ -2,8 +2,9 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Check, Eye, Mail, MessageSquare, Phone, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { BadgeCheck, Eye, MessageSquare, Users } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -21,8 +22,8 @@ import { useLocationsHierarchy } from '@/components/core/use-locations-hierarchy
 import { businessApi, useBusinessStore } from '@/lib/business-store';
 
 export default function BusinessPartnerDirectoryPage() {
+  const router = useRouter();
   const { user, accessToken } = useBusinessStore();
-  const queryClient = useQueryClient();
   const { states } = useLocationsHierarchy();
   const [stateId, setStateId] = React.useState('');
   const [cityId, setCityId] = React.useState('');
@@ -63,52 +64,18 @@ export default function BusinessPartnerDirectoryPage() {
       ).data,
   });
 
-  const connectionsQuery = useQuery({
-    queryKey: ['core-agent-connections', user?.id],
-    enabled: Boolean(user && accessToken),
-    queryFn: async () => (await businessApi.core.agents.listConnections()).data,
-  });
-
-  const connectMutation = useMutation({
+  const messageMutation = useMutation({
     mutationFn: async (recipientUserId: string) =>
-      (
-        await businessApi.core.agents.requestConnection({
-          recipientUserId,
-          note: 'Connection request sent from Partner Discovery',
-        })
-      ).data,
-    onSuccess: () => {
-      setFeedback({
-        ok: 'Connection request sent! Once accepted, their profile contact details and messaging unlock.',
-      });
-      void queryClient.invalidateQueries({ queryKey: ['core-agent-connections'] });
-      void queryClient.invalidateQueries({ queryKey: ['core-agent-dashboard'] });
+      (await businessApi.core.messaging.startDirectConversation(recipientUserId)).data,
+    onSuccess: (res) => {
+      router.push(`/workspace/messages?conversationId=${res.conversationId}`);
     },
     onError: (err) => {
-      setFeedback({ err: err instanceof Error ? err.message : 'Unable to send connection request' });
-    },
-  });
-
-  const respondMutation = useMutation({
-    mutationFn: async ({ connectionId, decision }: { connectionId: string; decision: 'ACCEPT' | 'DECLINE' }) =>
-      (await businessApi.core.agents.respondConnection(connectionId, { decision })).data,
-    onSuccess: (_res, vars) => {
-      setFeedback({
-        ok:
-          vars.decision === 'ACCEPT'
-            ? 'Connection accepted! Partner profile contact and messaging are now unlocked.'
-            : 'Connection request declined.',
-      });
-      void queryClient.invalidateQueries({ queryKey: ['core-agent-connections'] });
-      void queryClient.invalidateQueries({ queryKey: ['core-messaging-conversations'] });
-    },
-    onError: (err) => {
-      setFeedback({ err: err instanceof Error ? err.message : 'Unable to respond to connection request' });
+      setFeedback({ err: err instanceof Error ? err.message : 'Unable to start conversation' });
     },
   });
 
   const agents = (directoryQuery.data ?? []).filter((a) => a.userId !== user?.id);
-  const connections = connectionsQuery.data ?? [];
 
   return (
     <div className="space-y-6">
@@ -116,10 +83,10 @@ export default function BusinessPartnerDirectoryPage() {
         <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
           Workspace / Authenticated B2B Network
         </p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Partner Agent Discovery</h1>
+        <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Partner Agent Directory</h1>
         <p className="mt-1 text-xs text-[#525252]">
-          Search by state, city, or property need (plot, apartment, locality) to find matching agents, send a connect
-          request, and unlock profile contact &amp; messaging upon acceptance.
+          Search verified partner agents by state, city, or name and start direct B2B messaging immediately. Agent
+          inventories and buyer requirements remain private and are matched internally by the system.
         </p>
       </div>
 
@@ -212,131 +179,56 @@ export default function BusinessPartnerDirectoryPage() {
         />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {agents.map((agent) => {
-            const conn = connections.find((c) => c.partnerProfile.userId === agent.userId);
-            const isAccepted = conn?.status === 'ACCEPTED';
-            const isPending = conn?.status === 'PENDING';
-
-            return (
-              <Card key={agent.agentProfileId} className="flex h-full flex-col">
-                <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5">
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h2 className="text-base font-bold text-[#181818] truncate">{agent.fullName}</h2>
-                        <p className="text-xs text-[#616161] truncate">
-                          {agent.agencyName || 'Independent Agent'} · {agent.primaryCity?.name || 'Multi-City'}
-                        </p>
-                      </div>
-                      <Badge tone={statusBadgeTone(agent.verificationStatus)} className="shrink-0">
-                        <BadgeCheck className="mr-1 h-3 w-3" />
-                        {formatEnumLabel(agent.verificationStatus)}
-                      </Badge>
+          {agents.map((agent) => (
+            <Card key={agent.agentProfileId} className="flex h-full flex-col">
+              <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="text-base font-bold text-[#181818] truncate">{agent.fullName}</h2>
+                      <p className="text-xs text-[#616161] truncate">
+                        {agent.agencyName || 'Independent Agent'} · {agent.primaryCity?.name || 'Multi-City'}
+                      </p>
                     </div>
-
-                    <p className="line-clamp-2 min-h-[2rem] text-xs text-[#616161]">
-                      {agent.bio || 'Verified Clean Core B2B real estate advisor.'}
-                    </p>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {agent.hasVerifiedRera ? <Badge tone="success">RERA Verified</Badge> : null}
-                      {agent.hasLicense ? <Badge tone="neutral">Licensed</Badge> : null}
-                      <Badge tone="neutral">{agent.experienceYears}+ yrs exp</Badge>
-                    </div>
+                    <Badge tone={statusBadgeTone(agent.verificationStatus)} className="shrink-0">
+                      <BadgeCheck className="mr-1 h-3 w-3" />
+                      {formatEnumLabel(agent.verificationStatus)}
+                    </Badge>
                   </div>
 
-                  <div className="mt-auto space-y-3">
-                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F7F8] p-2.5 text-xs">
-                      <div>
-                        <p className="text-[11px] text-[#616161]">Open Inventory</p>
-                        <p className="font-bold text-[#181818]">{agent.openInventoryCount}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-[#616161]">Open Requirements</p>
-                        <p className="font-bold text-[#181818]">{agent.openRequirementCount}</p>
-                      </div>
-                    </div>
+                  <p className="line-clamp-2 min-h-[2rem] text-xs text-[#616161]">
+                    {agent.bio || 'Verified Clean Core B2B real estate advisor.'}
+                  </p>
 
-                  {isAccepted && conn ? (
-                    <div className="space-y-2 border-t border-[#E6E6E6] pt-3">
-                      <div className="rounded-lg border border-[#BBF7D0] bg-[#ECFDF5] p-2.5 text-[11px] text-[#14532D] space-y-1">
-                        <p className="font-bold">Connected · Profile Unlocked</p>
-                        {conn.partnerProfile.email ? (
-                          <p className="flex items-center gap-1.5">
-                            <Mail className="h-3 w-3" /> {conn.partnerProfile.email}
-                          </p>
-                        ) : null}
-                        {conn.partnerProfile.phone ? (
-                          <p className="flex items-center gap-1.5">
-                            <Phone className="h-3 w-3" /> {conn.partnerProfile.phone}
-                          </p>
-                        ) : null}
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Link
-                          href={`/workspace/directory/${agent.userId}`}
-                          className={buttonVariants({ size: 'sm', variant: 'outline', className: 'w-full' })}
-                        >
-                          <Eye className="mr-1.5 h-3.5 w-3.5" /> View Profile
-                        </Link>
-                        <Link
-                          href={conn.conversationId ? `/workspace/messages?conversationId=${conn.conversationId}` : '/workspace/messages'}
-                          className={buttonVariants({ size: 'sm', variant: 'primary', className: 'w-full' })}
-                        >
-                          <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Message
-                        </Link>
-                      </div>
-                    </div>
-                  ) : isPending && conn ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E6E6] pt-3">
-                      {conn.awaitingMyResponse ? (
-                        <>
-                          <Badge tone="warning">Incoming Request</Badge>
-                          <div className="flex gap-1.5">
-                            <Button
-                              size="sm"
-                              disabled={respondMutation.isPending}
-                              onClick={() => respondMutation.mutate({ connectionId: conn.id, decision: 'ACCEPT' })}
-                            >
-                              <Check className="mr-1 h-3.5 w-3.5" /> Accept
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={respondMutation.isPending}
-                              onClick={() => respondMutation.mutate({ connectionId: conn.id, decision: 'DECLINE' })}
-                            >
-                              <X className="mr-1 h-3.5 w-3.5" /> Decline
-                            </Button>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <Badge tone="warning">Request Sent (Pending)</Badge>
-                          <span className="text-[11px] text-[#616161]">Awaiting acceptance</span>
-                        </>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between gap-2 border-t border-[#E6E6E6] pt-3">
-                      <span className="inline-flex items-center gap-1 text-[11px] text-[#616161]">
-                        <ShieldCheck className="h-3.5 w-3.5 text-[#991B1B]" /> Contact locked until accepted
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        disabled={connectMutation.isPending}
-                        onClick={() => connectMutation.mutate(agent.userId)}
-                      >
-                        <UserPlus className="mr-1 h-3.5 w-3.5" /> Connect
-                      </Button>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                    {agent.hasVerifiedRera ? <Badge tone="success">RERA Verified</Badge> : null}
+                    {agent.hasLicense ? <Badge tone="neutral">Licensed</Badge> : null}
+                    <Badge tone="neutral">{agent.experienceYears}+ yrs exp</Badge>
                   </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+                </div>
+
+                <div className="mt-auto border-t border-[#E6E6E6] pt-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      href={`/workspace/directory/${agent.userId}`}
+                      className={buttonVariants({ size: 'sm', variant: 'outline', className: 'w-full' })}
+                    >
+                      <Eye className="mr-1.5 h-3.5 w-3.5" /> View Profile
+                    </Link>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      className="w-full"
+                      disabled={messageMutation.isPending}
+                      onClick={() => messageMutation.mutate(agent.userId)}
+                    >
+                      <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Message
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       )}
     </div>

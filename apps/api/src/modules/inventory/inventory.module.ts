@@ -35,6 +35,7 @@ import { AuthenticatedRequestUser, CurrentUser } from '../../common/decorators/a
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AgentsModule, AgentsService } from '../agents/agents.module';
+import { CoreMatchingModule, CoreMatchingService } from '../core-matching/core-matching.module';
 import { DisclosureModule, DisclosureService } from '../disclosure/disclosure.module';
 import { IntegrationsModule, IntegrationsService } from '../integrations/integrations.module';
 
@@ -72,6 +73,7 @@ export class InventoryService {
     private readonly agents: AgentsService,
     private readonly disclosure: DisclosureService,
     private readonly integrations: IntegrationsService,
+    private readonly matching: CoreMatchingService,
     private readonly audit: AuditService,
   ) {}
 
@@ -170,6 +172,8 @@ export class InventoryService {
       resourceId: created.id,
       metadata: { category: created.category, propertyType: created.propertyType },
     });
+
+    await this.matching.autoMatchForInventory(created.id).catch(() => null);
 
     return serializeInventoryForOwner(created);
   }
@@ -346,6 +350,10 @@ export class InventoryService {
       },
     });
 
+    if (updated.status === CoreInventoryStatus.OPEN_FOR_MATCHING) {
+      await this.matching.autoMatchForInventory(updated.id).catch(() => null);
+    }
+
     return serializeInventoryForOwner(updated);
   }
 
@@ -384,6 +392,10 @@ export class InventoryService {
       resourceId: inventoryId,
       metadata: { status: nextStatus, reason: dto.reason ?? null },
     });
+
+    if (nextStatus === CoreInventoryStatus.OPEN_FOR_MATCHING) {
+      await this.matching.autoMatchForInventory(updated.id).catch(() => null);
+    }
 
     return serializeInventoryForOwner(updated);
   }
@@ -617,7 +629,7 @@ export class InventoryController {
 }
 
 @Module({
-  imports: [AgentsModule, DisclosureModule, IntegrationsModule],
+  imports: [AgentsModule, DisclosureModule, IntegrationsModule, CoreMatchingModule],
   controllers: [InventoryController],
   providers: [InventoryService],
   exports: [InventoryService],

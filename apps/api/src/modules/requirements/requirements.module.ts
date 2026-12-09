@@ -25,6 +25,7 @@ import { AuthenticatedRequestUser, CurrentUser } from '../../common/decorators/a
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { AgentsModule, AgentsService } from '../agents/agents.module';
+import { CoreMatchingModule, CoreMatchingService } from '../core-matching/core-matching.module';
 
 const PLATFORM_ADMIN_ROLES = new Set<string>([
   SystemRole.SUPER_ADMIN,
@@ -54,6 +55,7 @@ export class RequirementsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly agents: AgentsService,
+    private readonly matching: CoreMatchingService,
     private readonly audit: AuditService,
   ) {}
 
@@ -129,6 +131,8 @@ export class RequirementsService {
       resourceId: created.id,
       metadata: { category: created.category, propertyType: created.propertyType },
     });
+
+    await this.matching.autoMatchForRequirement(created.id).catch(() => null);
 
     return serializeRequirementForOwner(created);
   }
@@ -260,6 +264,10 @@ export class RequirementsService {
       });
     });
 
+    if (updated.status === CoreRequirementStatus.OPEN_FOR_MATCHING) {
+      await this.matching.autoMatchForRequirement(updated.id).catch(() => null);
+    }
+
     return serializeRequirementForOwner(updated);
   }
 
@@ -271,7 +279,9 @@ export class RequirementsService {
     await this.assertOwnsRequirement(userId, requirementId);
     const updated = await this.prisma.coreRequirement.update({
       where: { id: requirementId },
-      data: { status: dto.status as CoreRequirementStatus },
+      data: {
+        status: dto.status as CoreRequirementStatus,
+      },
     });
     await this.audit.log({
       actorUserId: userId,
@@ -280,6 +290,9 @@ export class RequirementsService {
       resourceId: requirementId,
       metadata: { status: dto.status, reason: dto.reason ?? null },
     });
+    if (updated.status === CoreRequirementStatus.OPEN_FOR_MATCHING) {
+      await this.matching.autoMatchForRequirement(updated.id).catch(() => null);
+    }
     return serializeRequirementForOwner(updated);
   }
 }
@@ -334,7 +347,7 @@ export class RequirementsController {
 }
 
 @Module({
-  imports: [AgentsModule],
+  imports: [AgentsModule, CoreMatchingModule],
   controllers: [RequirementsController],
   providers: [RequirementsService],
   exports: [RequirementsService],

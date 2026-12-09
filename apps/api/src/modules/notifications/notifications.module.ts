@@ -13,6 +13,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import nodemailer from 'nodemailer';
 import { SystemRole } from '@aod/types';
 import { updateCoreNotificationPrefsSchema } from '@aod/validation';
 import { AuthenticatedRequestUser, CurrentUser } from '../../common/decorators/auth.decorators';
@@ -63,6 +64,55 @@ export class NotificationsService {
       // Realtime delivery must never fail persistent DB notifications.
     }
     return created;
+  }
+
+  async sendMatchEmail(input: {
+    userId: string;
+    toEmail?: string | null;
+    subject: string;
+    text: string;
+  }): Promise<{ sent: boolean }> {
+    const prefs = await this.prisma.notificationPreference.findUnique({
+      where: { userId: input.userId },
+      select: { emailEnabled: true },
+    });
+    if (prefs && !prefs.emailEnabled) {
+      return { sent: false };
+    }
+    const to = input.toEmail?.trim();
+    const smtpHost = process.env.SMTP_HOST?.trim() || '';
+    const isLocalSmtp =
+      smtpHost === 'localhost' || smtpHost === '127.0.0.1' || smtpHost === 'mailpit';
+    const hasCredentials = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+    if (!to || !smtpHost || (!isLocalSmtp && !hasCredentials)) {
+      return { sent: false };
+    }
+    try {
+      const port = Number(process.env.SMTP_PORT || 587);
+      const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port,
+        secure,
+        ...(hasCredentials
+          ? {
+              auth: {
+                user: process.env.SMTP_USER,
+                pass: process.env.SMTP_PASS,
+              },
+            }
+          : {}),
+      });
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM || process.env.SMTP_USER || 'no-reply@agentondeal.local',
+        to,
+        subject: input.subject,
+        text: input.text,
+      });
+      return { sent: true };
+    } catch {
+      return { sent: false };
+    }
   }
 
   async notifyPlatformAdmins(input: {

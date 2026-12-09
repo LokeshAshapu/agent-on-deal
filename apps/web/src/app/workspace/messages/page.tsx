@@ -75,9 +75,9 @@ export default function BusinessMessagesPage() {
           <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
             Workspace / Partner Messages
           </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Partner &amp; Disclosure Messages</h1>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Partner &amp; Match Messages</h1>
           <p className="mt-1 text-xs text-[#525252]">
-            Separate direct partner chats and property disclosure collaboration threads.
+            Communicate directly with verified agents or discuss system-matched deals.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -86,7 +86,7 @@ export default function BusinessMessagesPage() {
             onChange={(v) => setThreadScope(v as 'DIRECT' | 'DISCLOSURE')}
             items={[
               { id: 'DIRECT', label: `Direct Chats (${directCount})` },
-              { id: 'DISCLOSURE', label: `Disclosure Threads (${disclosureCount})` },
+              { id: 'DISCLOSURE', label: `Match Threads (${disclosureCount})` },
             ]}
           />
         </div>
@@ -97,8 +97,8 @@ export default function BusinessMessagesPage() {
       ) : (conversationsQuery.data ?? []).length === 0 ? (
         <EmptyState
           icon={<MessageSquare className="h-8 w-8 text-[#DC2626]" />}
-          title="No Collaboration Threads Yet"
-          description="Accept a partner connection or propose a match collaboration to open a messaging room."
+          title="No Conversations Yet"
+          description="Message any partner agent directly from the Partner Directory, or add Sell Inventory / Buyer Requirements for automatic system matching."
           action={
             <Link href="/workspace/directory">
               <Button size="sm">Open Partner Directory</Button>
@@ -146,14 +146,18 @@ export default function BusinessMessagesPage() {
                           <Badge tone="red">{conv.unreadCount} new</Badge>
                         ) : null}
                         <Badge tone={statusBadgeTone(conv.collaborationStatus)}>
-                          {conv.disclosureStage === 'STAGE_3_FULL_DISCLOSURE'
-                            ? 'Full Details Unlocked'
-                            : 'Partner Connected'}
+                          {conv.collaborationId
+                            ? conv.collaborationStatus === 'CANCELLED'
+                              ? 'Closed'
+                              : 'System Match'
+                            : 'Direct Chat'}
                         </Badge>
                       </div>
                     </div>
                     <p className="mt-1 text-[11px] font-medium text-[#262626] truncate">
-                      {conv.context.inventory.title} ↔ {conv.context.requirement.title}
+                      {conv.collaborationId
+                        ? `Match · ${conv.context.inventory.approxAreaLabel}`
+                        : 'Direct Agent Discussion'}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#525252] truncate">
                       {conv.lastMessage ? conv.lastMessage.body : conv.context.inventory.approxAreaLabel}

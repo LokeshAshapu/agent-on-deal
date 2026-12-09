@@ -15,6 +15,7 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
   CoreAgentApprovalStatus,
+  CoreCollaborationStatus,
   CoreInventoryStatus,
   CoreMatchStatus,
   CoreRequirementStatus,
@@ -512,6 +513,306 @@ export class CoreMatchingService {
     }
 
     return match;
+  }
+
+  private async createAutoMatchPair(
+    inv: {
+      id: string;
+      agentUserId: string;
+      title: string;
+      approxAreaLabel: string;
+      propertyType: string;
+      purpose: string;
+      agent: { id: string; fullName: string; email: string | null };
+    },
+    req: {
+      id: string;
+      agentUserId: string;
+      title: string;
+      propertyType: string;
+      purpose: string;
+      agent: { id: string; fullName: string; email: string | null };
+    },
+    scored: { score: number; reasons: string[]; partialReasons: string[] },
+    triggeredByUserId: string,
+  ) {
+    const now = new Date();
+    const expiryHours = await this.getMatchExpiryHours();
+    const expiresAt = new Date(now.getTime() + expiryHours * 3600 * 1000);
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const match = await tx.coreMatch.create({
+        data: {
+          inventoryId: inv.id,
+          requirementId: req.id,
+          inventoryAgentUserId: inv.agentUserId,
+          requirementAgentUserId: req.agentUserId,
+          matchScore: scored.score,
+          matchReasonsJson: [...scored.reasons, ...scored.partialReasons] as Prisma.InputJsonValue,
+          status: CoreMatchStatus.STAGE2_ACCEPTED,
+          currentDisclosureStage: DisclosureStage.STAGE_2_MATCHED,
+          requestedByUserId: triggeredByUserId,
+          requestedAt: now,
+          acceptedAt: now,
+          expiresAt,
+        },
+      });
+
+      const collaboration = await tx.coreCollaboration.create({
+        data: {
+          matchId: match.id,
+          inventoryAgentUserId: inv.agentUserId,
+          requirementAgentUserId: req.agentUserId,
+          status: CoreCollaborationStatus.ACTIVE,
+          currentDisclosureStage: DisclosureStage.STAGE_2_MATCHED,
+          stage3LockedReason: 'AGENT_COMMUNICATION_ONLY',
+        },
+      });
+
+      const conversation = await tx.coreConversation.create({
+        data: {
+          collaborationId: collaboration.id,
+          participantOneUserId: inv.agentUserId,
+          participantTwoUserId: req.agentUserId,
+          lastMessageAt: now,
+        },
+      });
+
+      const introBody = `[System Auto-Match · ${scored.score}% Compatibility] Our internal matching engine paired a Seller Mandate (${inv.approxAreaLabel}, ${inv.propertyType}) with a Buyer Requirement (${req.propertyType}). Please discuss deal fit directly here. If it does not work, click "Not a Fit — Find Next Match" to get paired with another agent.`;
+
+      const message = await tx.coreMessage.create({
+        data: {
+          conversationId: conversation.id,
+          senderUserId: triggeredByUserId,
+          body: introBody,
+        },
+      });
+
+      return { match, collaboration, conversation, message };
+    });
+
+    const msgUrl = `/messages?conversationId=${created.conversation.id}`;
+    const emailSubject = `Agent On Deal: New Internal Match Found (${scored.score}% Compatibility)`;
+
+    await Promise.all([
+      this.notifications.notifyUser({
+        userId: inv.agentUserId,
+        title: `New Buyer Match Found (${scored.score}%)`,
+        body: `System matched your mandate in ${inv.approxAreaLabel} with ${req.agent.fullName}'s buyer requirement. Open Messages to discuss.`,
+        category: 'CORE_AUTO_MATCH',
+        actionUrl: msgUrl,
+      }),
+      this.notifications.notifyUser({
+        userId: req.agentUserId,
+        title: `New Property Match Found (${scored.score}%)`,
+        body: `System matched your buyer requirement with ${inv.agent.fullName}'s mandate in ${inv.approxAreaLabel}. Open Messages to discuss.`,
+        category: 'CORE_AUTO_MATCH',
+        actionUrl: msgUrl,
+      }),
+      this.notifications.sendMatchEmail({
+        userId: inv.agentUserId,
+        toEmail: inv.agent.email,
+        subject: emailSubject,
+        text: `Hi ${inv.agent.fullName},\n\nOur internal matching engine found a ${scored.score}% compatible buyer requirement from ${req.agent.fullName} for your mandate in ${inv.approxAreaLabel}.\n\nLog in to Agent On Deal and open Messages to communicate directly. If this deal is not a fit, click "Not a Fit — Find Next Match" to be paired with the next matching agent.`,
+      }),
+      this.notifications.sendMatchEmail({
+        userId: req.agentUserId,
+        toEmail: req.agent.email,
+        subject: emailSubject,
+        text: `Hi ${req.agent.fullName},\n\nOur internal matching engine found a ${scored.score}% compatible property mandate in ${inv.approxAreaLabel} from ${inv.agent.fullName} for your buyer requirement.\n\nLog in to Agent On Deal and open Messages to communicate directly. If this deal is not a fit, click "Not a Fit — Find Next Match" to be paired with the next matching agent.`,
+      }),
+    ]);
+
+    try {
+      for (const uid of [inv.agentUserId, req.agentUserId]) {
+        this.realtime.emitToUser(uid, 'core:match:updated', {
+          matchId: created.match.id,
+          status: created.match.status,
+        });
+        this.realtime.emitToUser(uid, 'core:message:created', {
+          conversationId: created.conversation.id,
+          id: created.message.id,
+          senderUserId: created.message.senderUserId,
+          body: created.message.body,
+          createdAt: created.message.createdAt,
+        });
+      }
+    } catch {
+      // Best-effort realtime notification
+    }
+
+    return created;
+  }
+
+  async autoMatchForInventory(inventoryId: string) {
+    const inv = await this.prisma.propertyInventory.findFirst({
+      where: {
+        id: inventoryId,
+        deletedAt: null,
+        status: CoreInventoryStatus.OPEN_FOR_MATCHING,
+        isAvailableForMatching: true,
+      },
+      include: {
+        agent: { select: { id: true, fullName: true, email: true } },
+      },
+    });
+    if (!inv) return null;
+
+    const existingActive = await this.prisma.coreMatch.findFirst({
+      where: {
+        inventoryId: inv.id,
+        status: { in: [CoreMatchStatus.REQUESTED, CoreMatchStatus.STAGE2_ACCEPTED] },
+      },
+      select: { id: true },
+    });
+    if (existingActive) return null;
+
+    const existingPairs = await this.prisma.coreMatch.findMany({
+      where: { inventoryId: inv.id },
+      select: { requirementId: true },
+    });
+    const excludedReqIds = new Set(existingPairs.map((p) => p.requirementId));
+
+    const candidates = await this.prisma.coreRequirement.findMany({
+      where: {
+        agentUserId: { not: inv.agentUserId },
+        cityId: inv.cityId,
+        category: inv.category,
+        purpose: inv.purpose,
+        status: CoreRequirementStatus.OPEN_FOR_MATCHING,
+        deletedAt: null,
+        agent: {
+          status: 'ACTIVE',
+          deletedAt: null,
+          coreAgentProfile: {
+            approvalStatus: CoreAgentApprovalStatus.APPROVED,
+          },
+        },
+      },
+      include: {
+        agent: { select: { id: true, fullName: true, email: true } },
+        preferredLocalities: { select: { localityId: true } },
+      },
+      take: 50,
+    });
+
+    const eligible = candidates
+      .filter((req) => !excludedReqIds.has(req.id))
+      .map((req) => ({
+        req,
+        scored: this.scoreCandidate(inv, {
+          propertyType: req.propertyType,
+          budgetMin: req.budgetMin,
+          budgetMax: req.budgetMax,
+          preferredLocalityIds: req.preferredLocalities.map((pl) => pl.localityId),
+          preferredFacing: req.preferredFacing,
+          minBedrooms: req.minBedrooms,
+          minAreaSqFt: req.minAreaSqFt,
+          maxAreaSqFt: req.maxAreaSqFt,
+        }),
+      }))
+      .filter((entry) => entry.scored.score >= 45)
+      .sort((a, b) => b.scored.score - a.scored.score);
+
+    for (const best of eligible) {
+      const reqActive = await this.prisma.coreMatch.findFirst({
+        where: {
+          requirementId: best.req.id,
+          status: { in: [CoreMatchStatus.REQUESTED, CoreMatchStatus.STAGE2_ACCEPTED] },
+        },
+        select: { id: true },
+      });
+      if (reqActive) continue;
+      return this.createAutoMatchPair(inv, best.req, best.scored, inv.agentUserId);
+    }
+
+    return null;
+  }
+
+  async autoMatchForRequirement(requirementId: string) {
+    const req = await this.prisma.coreRequirement.findFirst({
+      where: {
+        id: requirementId,
+        deletedAt: null,
+        status: CoreRequirementStatus.OPEN_FOR_MATCHING,
+      },
+      include: {
+        agent: { select: { id: true, fullName: true, email: true } },
+        preferredLocalities: { select: { localityId: true } },
+      },
+    });
+    if (!req) return null;
+
+    const existingActive = await this.prisma.coreMatch.findFirst({
+      where: {
+        requirementId: req.id,
+        status: { in: [CoreMatchStatus.REQUESTED, CoreMatchStatus.STAGE2_ACCEPTED] },
+      },
+      select: { id: true },
+    });
+    if (existingActive) return null;
+
+    const existingPairs = await this.prisma.coreMatch.findMany({
+      where: { requirementId: req.id },
+      select: { inventoryId: true },
+    });
+    const excludedInvIds = new Set(existingPairs.map((p) => p.inventoryId));
+
+    const candidates = await this.prisma.propertyInventory.findMany({
+      where: {
+        agentUserId: { not: req.agentUserId },
+        cityId: req.cityId,
+        category: req.category,
+        purpose: req.purpose,
+        status: CoreInventoryStatus.OPEN_FOR_MATCHING,
+        isAvailableForMatching: true,
+        deletedAt: null,
+        agent: {
+          status: 'ACTIVE',
+          deletedAt: null,
+          coreAgentProfile: {
+            approvalStatus: CoreAgentApprovalStatus.APPROVED,
+          },
+        },
+      },
+      include: {
+        agent: { select: { id: true, fullName: true, email: true } },
+      },
+      take: 50,
+    });
+
+    const preferredLocalityIds = req.preferredLocalities.map((pl) => pl.localityId);
+    const eligible = candidates
+      .filter((inv) => !excludedInvIds.has(inv.id))
+      .map((inv) => ({
+        inv,
+        scored: this.scoreCandidate(inv, {
+          propertyType: req.propertyType,
+          budgetMin: req.budgetMin,
+          budgetMax: req.budgetMax,
+          preferredLocalityIds,
+          preferredFacing: req.preferredFacing,
+          minBedrooms: req.minBedrooms,
+          minAreaSqFt: req.minAreaSqFt,
+          maxAreaSqFt: req.maxAreaSqFt,
+        }),
+      }))
+      .filter((entry) => entry.scored.score >= 45)
+      .sort((a, b) => b.scored.score - a.scored.score);
+
+    for (const best of eligible) {
+      const invActive = await this.prisma.coreMatch.findFirst({
+        where: {
+          inventoryId: best.inv.id,
+          status: { in: [CoreMatchStatus.REQUESTED, CoreMatchStatus.STAGE2_ACCEPTED] },
+        },
+        select: { id: true },
+      });
+      if (invActive) continue;
+      return this.createAutoMatchPair(best.inv, req, best.scored, req.agentUserId);
+    }
+
+    return null;
   }
 }
 

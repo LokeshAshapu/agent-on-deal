@@ -860,6 +860,12 @@ export function createCoreApi(client: CoreApiTransport) {
         }>(`/core/collaborations/matches/${matchId}/respond`, body),
       cancelMatch: (matchId: string, body?: { reason?: string }) =>
         client.post<{ id: string; status: CoreMatchStatus }>(`/core/collaborations/matches/${matchId}/cancel`, body ?? {}),
+      notAFitAndRematch: (matchId: string, body?: { reason?: string }) =>
+        client.post<{
+          closedMatchId: string;
+          newInventoryMatchCreated: boolean;
+          newRequirementMatchCreated: boolean;
+        }>(`/core/collaborations/matches/${matchId}/not-a-fit`, body ?? {}),
     },
     disclosure: {
       getPolicy: () => client.get<DisclosurePolicyStatus>('/core/disclosure/policy'),
@@ -894,6 +900,8 @@ export function createCoreApi(client: CoreApiTransport) {
         ),
       sendMessage: (conversationId: string, body: string) =>
         client.post<CoreMessageItem>(`/core/messaging/conversations/${conversationId}/messages`, { body }),
+      startDirectConversation: (recipientUserId: string) =>
+        client.post<{ conversationId: string }>(`/core/messaging/direct/${recipientUserId}`),
     },
     notifications: {
       list: (unreadOnly = false) =>
