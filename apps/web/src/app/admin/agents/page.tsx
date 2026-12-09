@@ -25,6 +25,85 @@ function approvalTone(status: string) {
   return 'warning' as const;
 }
 
+function formatStatusLabel(value: unknown): string {
+  if (typeof value !== 'string' || !value.trim()) return '';
+  return value
+    .toLowerCase()
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+function formatAuditEntry(entry: {
+  action: string;
+  metadataJson?: Record<string, unknown> | null;
+}): {
+  title: string;
+  badges: Array<{ label: string; tone: 'success' | 'red' | 'warning' | 'neutral' }>;
+  message: string;
+} {
+  const meta =
+    entry.metadataJson && typeof entry.metadataJson === 'object' ? entry.metadataJson : {};
+  const decision = typeof meta.decision === 'string' ? meta.decision : '';
+  const approvalStatus = typeof meta.approvalStatus === 'string' ? meta.approvalStatus : '';
+  const verificationStatus =
+    typeof meta.verificationStatus === 'string' ? meta.verificationStatus : '';
+  const accountStatus = typeof meta.accountStatus === 'string' ? meta.accountStatus : '';
+
+  let title = formatStatusLabel(entry.action) || 'Review Update';
+  if (entry.action === 'CORE_ADMIN_REVIEWED_AGENT') {
+    if (decision === 'APPROVE') title = 'Agent Application Approved';
+    else if (decision === 'REJECT') title = 'Agent Application Rejected';
+    else if (decision === 'REQUEST_CHANGES') title = 'Changes Requested';
+    else title = 'Agent Application Reviewed';
+  } else if (entry.action === 'CORE_ADMIN_ACCOUNT_STATUS_CHANGED') {
+    title = accountStatus === 'SUSPENDED' ? 'Agent Account Suspended' : 'Agent Account Reactivated';
+  } else if (entry.action === 'CORE_AGENT_VERIFICATION_SUBMITTED') {
+    title = 'Verification Profile Submitted';
+  } else if (entry.action === 'AGENT_RERA_VERIFIED') {
+    title = 'RERA Credentials Verified';
+  } else if (entry.action === 'AGENT_RERA_REJECTED') {
+    title = 'RERA Verification Rejected';
+  }
+
+  const badges: Array<{ label: string; tone: 'success' | 'red' | 'warning' | 'neutral' }> = [];
+  if (approvalStatus) {
+    badges.push({ label: formatStatusLabel(approvalStatus), tone: approvalTone(approvalStatus) });
+  }
+  if (verificationStatus && verificationStatus !== approvalStatus) {
+    badges.push({
+      label: formatStatusLabel(verificationStatus),
+      tone: approvalTone(verificationStatus),
+    });
+  }
+  if (accountStatus) {
+    badges.push({ label: formatStatusLabel(accountStatus), tone: approvalTone(accountStatus) });
+  }
+
+  const rawMessage =
+    (typeof meta.notes === 'string' && meta.notes.trim()) ||
+    (typeof meta.reason === 'string' && meta.reason.trim()) ||
+    (typeof meta.message === 'string' && meta.message.trim()) ||
+    '';
+
+  let message = rawMessage;
+  if (!message) {
+    const ignoredKeys = new Set([
+      'targetUserId',
+      'decision',
+      'approvalStatus',
+      'verificationStatus',
+      'accountStatus',
+    ]);
+    const extraParts = Object.entries(meta)
+      .filter(([key, val]) => !ignoredKeys.has(key) && val !== null && val !== undefined && String(val).trim() !== '')
+      .map(([key, val]) => `${formatStatusLabel(key)}: ${String(val)}`);
+    message = extraParts.join(' · ') || 'Status updated by platform administrator.';
+  }
+
+  return { title, badges, message };
+}
+
 export default function AdminAgentsPage() {
   const queryClient = useQueryClient();
   const [approvalFilter, setApprovalFilter] = React.useState('');
@@ -378,21 +457,35 @@ export default function AdminAgentsPage() {
                       ) : (historyQuery.data ?? []).length === 0 ? (
                         <p className="text-[#525252]">No Clean Core review history recorded yet.</p>
                       ) : (
-                        (historyQuery.data ?? []).map((entry) => (
-                          <div key={entry.id} className="rounded border border-[#E6E6E6] bg-white p-2">
-                            <div className="flex flex-wrap justify-between gap-2">
-                              <span className="font-bold text-[#101010]">{entry.action}</span>
-                              <span className="text-[11px] text-[#525252]">
-                                {new Date(entry.createdAt).toLocaleString()} · {entry.actor?.fullName || 'System'}
-                              </span>
-                            </div>
-                            {entry.metadataJson ? (
-                              <p className="mt-0.5 text-[11px] text-[#525252]">
-                                {JSON.stringify(entry.metadataJson)}
+                        (historyQuery.data ?? []).map((entry) => {
+                          const formatted = formatAuditEntry(entry);
+                          return (
+                            <div
+                              key={entry.id}
+                              className="rounded-md border border-[#E6E6E6] bg-white p-3 space-y-1.5"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-semibold text-[#101010]">
+                                    {formatted.title}
+                                  </span>
+                                  {formatted.badges.map((badge) => (
+                                    <Badge key={badge.label} tone={badge.tone}>
+                                      {badge.label}
+                                    </Badge>
+                                  ))}
+                                </div>
+                                <span className="text-[11px] text-[#525252]">
+                                  {new Date(entry.createdAt).toLocaleString()} ·{' '}
+                                  {entry.actor?.fullName || 'System'}
+                                </span>
+                              </div>
+                              <p className="text-xs leading-relaxed text-[#404040]">
+                                {formatted.message}
                               </p>
-                            ) : null}
-                          </div>
-                        ))
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   ) : null}
