@@ -254,9 +254,6 @@ export default function AgentNetworkLandingPage() {
                 Every consultant enters through a clear verification workflow aligned with RERA compliance.
               </p>
             </div>
-            <Link href="/agents" className="text-xs font-semibold text-[#DC2626] hover:underline">
-              Explore verified agents →
-            </Link>
           </div>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">

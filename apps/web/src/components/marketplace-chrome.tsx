@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Calculator,
-  ChevronDown,
   Compass,
   Heart,
   LogOut,
@@ -26,15 +25,9 @@ const NAV_LINKS = [
 
 type NavSectionId = (typeof NAV_LINKS)[number]['id'];
 
-const EXPLORE_ITEMS = [
-  { label: 'Financial Calculators', sub: 'EMI, stamp duty, and rental yield estimation tools', href: '/tools' },
-  { label: 'Market & Compliance Insights', sub: 'RERA guides and progressive disclosure best practices', href: '/insights' },
-];
-
 export function MarketplaceHeader() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState(false);
-  const [exploreOpen, setExploreOpen] = React.useState(false);
   const [activeSection, setActiveSection] = React.useState<NavSectionId>('overview');
   const { user, setSession } = useMarketplaceStore();
   const businessUrl = '/workspace';
@@ -82,7 +75,6 @@ export function MarketplaceHeader() {
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setExploreOpen(false);
         setMobileOpen(false);
       }
     };
@@ -121,54 +113,6 @@ export function MarketplaceHeader() {
                 </Link>
               );
             })}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setExploreOpen((v) => !v)}
-                aria-expanded={exploreOpen}
-                className={`inline-flex items-center gap-1 rounded-lg px-3 py-2 text-[14px] font-medium transition-colors whitespace-nowrap ${
-                  exploreOpen ? 'bg-[#F5F5F5] text-[#DC2626]' : 'text-[#101010] hover:bg-[#F5F5F5] hover:text-[#DC2626]'
-                }`}
-              >
-                <span>Explore</span>
-                <ChevronDown className={`h-4 w-4 transition-transform ${exploreOpen ? 'rotate-180' : ''}`} />
-              </button>
-
-              {exploreOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setExploreOpen(false)}
-                    aria-hidden="true"
-                  />
-                  <div
-                    role="menu"
-                    aria-label="Explore AGENT ON DEAL"
-                    className="absolute left-0 top-full z-50 mt-3 w-[380px] rounded-xl border border-[#E5E5E5] bg-white p-3 shadow-xl"
-                  >
-                    <p className="px-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-[#DC2626]">
-                      Agent On Deal / Explore
-                    </p>
-                    <div className="divide-y divide-[#F5F5F5]">
-                      {EXPLORE_ITEMS.map((item) => (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          onClick={() => setExploreOpen(false)}
-                          className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2.5 hover:bg-[#FAFAFA] transition-colors"
-                        >
-                          <div>
-                            <p className="text-sm font-semibold text-[#101010]">{item.label}</p>
-                            <p className="text-xs text-[#525252]">{item.sub}</p>
-                          </div>
-                          <span className="shrink-0 text-xs font-semibold text-[#DC2626]">Open →</span>
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
           </nav>
 
           <div className="flex items-center gap-2.5 shrink-0">
