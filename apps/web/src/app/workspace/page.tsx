@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import {
   BadgeCheck,
-  Bell,
   Building2,
   FileSearch,
   GitCompare,
@@ -140,7 +139,7 @@ export default function BusinessOverviewPage() {
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <KpiMetricCard
               label="Sell inventory"
               value={data.metrics.inventoryTotal}
@@ -165,13 +164,6 @@ export default function BusinessOverviewPage() {
               value={data.metrics.activeCollaborationsCount}
               hint="Partner threads"
               icon={<Handshake className="h-4 w-4 text-[#DC2626]" />}
-            />
-            <KpiMetricCard
-              label="Unread alerts"
-              value={data.metrics.unreadNotifications}
-              hint="Account & match events"
-              highlightHint={data.metrics.unreadNotifications > 0}
-              icon={<Bell className="h-4 w-4 text-[#DC2626]" />}
             />
           </div>
 
