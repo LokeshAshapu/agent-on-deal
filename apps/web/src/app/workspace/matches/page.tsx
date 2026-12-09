@@ -41,6 +41,8 @@ export default function BusinessMatchesPage() {
   const [statusMessage, setStatusMessage] = React.useState<string | null>(null);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
+  const [hasExplicitDirectionParam, setHasExplicitDirectionParam] = React.useState(false);
+
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
@@ -48,10 +50,12 @@ export default function BusinessMatchesPage() {
     const invParam = params.get('inventoryId');
     const tabParam = params.get('tab');
     if (reqParam) {
+      setHasExplicitDirectionParam(true);
       setDiscoverDirection('FOR_REQUIREMENT');
       setSelectedReqId(reqParam);
       setActiveTab('DISCOVER');
     } else if (invParam) {
+      setHasExplicitDirectionParam(true);
       setDiscoverDirection('FOR_INVENTORY');
       setSelectedInvId(invParam);
       setActiveTab('DISCOVER');
@@ -83,6 +87,17 @@ export default function BusinessMatchesPage() {
       setSelectedInvId(myInventoryQuery.data?.[0]?.id ?? '');
     }
   }, [myInventoryQuery.data, selectedInvId]);
+
+  React.useEffect(() => {
+    if (hasExplicitDirectionParam) return;
+    if (myInventoryQuery.isSuccess && myRequirementsQuery.isSuccess) {
+      const hasInv = (myInventoryQuery.data?.length ?? 0) > 0;
+      const hasReq = (myRequirementsQuery.data?.length ?? 0) > 0;
+      if (hasInv && !hasReq) {
+        setDiscoverDirection('FOR_INVENTORY');
+      }
+    }
+  }, [hasExplicitDirectionParam, myInventoryQuery.isSuccess, myInventoryQuery.data, myRequirementsQuery.isSuccess, myRequirementsQuery.data]);
 
   const opportunitiesForReqQuery = useQuery({
     queryKey: ['core-matching-for-req', selectedReqId],
@@ -276,6 +291,74 @@ export default function BusinessMatchesPage() {
       {activeTab === 'DISCOVER' ? (
         <div className="space-y-6">
           <Card>
+            <CardContent className="flex flex-col gap-4 p-4 lg:flex-row lg:items-end lg:justify-between">
+              <div className="space-y-1.5">
+                <Label>Match Mode</Label>
+                <SegmentedTabs
+                  size="sm"
+                  tone="dark"
+                  value={discoverDirection}
+                  onChange={(val) => {
+                    setDiscoverDirection(val as 'FOR_REQUIREMENT' | 'FOR_INVENTORY');
+                    setPropertyTypeFilter('ALL');
+                  }}
+                  items={[
+                    { id: 'FOR_INVENTORY', label: `My Sell Inventory (${myInventoryQuery.data?.length ?? 0})` },
+                    { id: 'FOR_REQUIREMENT', label: `My Buyer Requirements (${myRequirementsQuery.data?.length ?? 0})` },
+                  ]}
+                />
+              </div>
+              <div className="w-full lg:max-w-md">
+                {discoverDirection === 'FOR_INVENTORY' ? (
+                  <>
+                    <Label htmlFor="match-select-inv">Select Your Sell Inventory Mandate</Label>
+                    <Select
+                      id="match-select-inv"
+                      value={selectedInvId}
+                      onChange={(e) => {
+                        setSelectedInvId(e.target.value);
+                        setPropertyTypeFilter('ALL');
+                      }}
+                    >
+                      {(myInventoryQuery.data ?? []).length === 0 ? (
+                        <option value="">No Sell Inventory found</option>
+                      ) : (
+                        (myInventoryQuery.data ?? []).map((inv) => (
+                          <option key={inv.id} value={inv.id}>
+                            {inv.title} ({inv.city?.name || inv.approxAreaLabel})
+                          </option>
+                        ))
+                      )}
+                    </Select>
+                  </>
+                ) : (
+                  <>
+                    <Label htmlFor="match-select-req">Select Your Buyer Requirement</Label>
+                    <Select
+                      id="match-select-req"
+                      value={selectedReqId}
+                      onChange={(e) => {
+                        setSelectedReqId(e.target.value);
+                        setPropertyTypeFilter('ALL');
+                      }}
+                    >
+                      {(myRequirementsQuery.data ?? []).length === 0 ? (
+                        <option value="">No Buyer Requirements found</option>
+                      ) : (
+                        (myRequirementsQuery.data ?? []).map((req) => (
+                          <option key={req.id} value={req.id}>
+                            {req.title} ({req.city?.name || 'City'})
+                          </option>
+                        ))
+                      )}
+                    </Select>
+                  </>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
             <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5 sm:items-end">
               <div className="lg:col-span-2">
                 <Label htmlFor="match-search-place">Search Property or Place</Label>
@@ -416,7 +499,12 @@ export default function BusinessMatchesPage() {
                               </p>
                             </div>
                           </div>
-                          <Badge tone="dark">Partner Preview</Badge>
+                          <Link
+                            href={`/workspace/directory/${opp.agentPreview.userId}`}
+                            className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                          >
+                            View Partner Profile
+                          </Link>
                         </div>
                       ) : null}
                       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -588,14 +676,31 @@ export default function BusinessMatchesPage() {
                             </div>
                             <p className="text-[11px] text-[#525252]">
                               {opp.agentPreview.generalServiceLocation}
+                              {opp.agentPreview.experienceYears > 0
+                                ? ` · ${opp.agentPreview.experienceYears} yrs exp`
+                                : ''}
                               {opp.agentPreview.averageRating != null
                                 ? ` · ★ ${opp.agentPreview.averageRating}`
                                 : ''}
                               {` · ${opp.agentPreview.verifiedCompletedDealsCount} verified deal(s)`}
                             </p>
+                            {opp.agentPreview.specialisations?.length > 0 ? (
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {opp.agentPreview.specialisations.slice(0, 3).map((spec) => (
+                                  <Badge key={spec} tone="neutral">
+                                    {spec}
+                                  </Badge>
+                                ))}
+                              </div>
+                            ) : null}
                           </div>
                         </div>
-                        <Badge tone="dark">Partner Preview</Badge>
+                        <Link
+                          href={`/workspace/directory/${opp.agentPreview.userId}`}
+                          className={buttonVariants({ size: 'sm', variant: 'outline' })}
+                        >
+                          View Partner Profile
+                        </Link>
                       </div>
                     ) : null}
                     <div className="flex flex-wrap items-start justify-between gap-4">
