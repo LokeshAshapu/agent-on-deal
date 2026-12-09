@@ -73,7 +73,7 @@ export default function AdminOverviewPage() {
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
             <KpiMetricCard
-              label="Clean Core agents"
+              label="Total agents registered"
               value={totalAgents}
               hint={`${pendingAgentsCount} awaiting review · ${data.agentsByApproval.APPROVED ?? 0} approved`}
               highlightHint={pendingAgentsCount > 0}
@@ -226,11 +226,6 @@ export default function AdminOverviewPage() {
                 <div className="flex flex-wrap gap-2">
                   <Link href="/admin/security">
                     <Button size="sm">Inspect Disclosure Audit Log ({data.disclosureAuditEventsCount})</Button>
-                  </Link>
-                  <Link href="/admin/matching">
-                    <Button size="sm" variant="outline">
-                      Matching Config
-                    </Button>
                   </Link>
                 </div>
               </CardContent>

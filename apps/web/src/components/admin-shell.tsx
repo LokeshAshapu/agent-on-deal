@@ -6,16 +6,11 @@ import { usePathname } from 'next/navigation';
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   BadgeCheck,
-  CreditCard,
   FileText,
-  Handshake,
   Home,
   LayoutDashboard,
-  LifeBuoy,
   LogOut,
-  ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
   UserCog,
   Users,
 } from 'lucide-react';
@@ -128,9 +123,6 @@ function AdminAuthGate({ children }: { children: React.ReactNode }) {
     { id: 'agents', label: 'Agents & Onboarding', href: '/admin/agents', icon: <BadgeCheck className="h-4 w-4" /> },
     { id: 'enquiries-review', label: 'Property Enquiries QC', href: '/admin/enquiries-review', icon: <FileText className="h-4 w-4" /> },
     { id: 'requirements-review', label: 'Buyer Reqs QC', href: '/admin/requirements-review', icon: <Users className="h-4 w-4" /> },
-    { id: 'matching', label: 'Matching Config', href: '/admin/matching', icon: <SlidersHorizontal className="h-4 w-4" /> },
-    { id: 'deals', label: 'Deals & Settlements', href: '/admin/deals', icon: <Handshake className="h-4 w-4" /> },
-    { id: 'support', label: 'Support & Disputes', href: '/admin/support', icon: <LifeBuoy className="h-4 w-4" /> },
     ...(user.roles.includes(SystemRole.SUPER_ADMIN)
       ? [{ id: 'users', label: 'Users & Roles', href: '/admin/users', icon: <UserCog className="h-4 w-4" /> }]
       : []),
