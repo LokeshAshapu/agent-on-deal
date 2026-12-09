@@ -20,7 +20,6 @@ import {
   LayoutDashboard,
   LogOut,
   MessageSquare,
-  Settings,
   ShieldAlert,
   Users,
 } from 'lucide-react';
@@ -213,7 +212,6 @@ function BusinessAuthGate({ children }: { children: React.ReactNode }) {
     { id: 'matches', label: 'Agent Matches', href: '/workspace/matches', icon: <GitCompare className="h-4 w-4" /> },
     { id: 'messages', label: 'Messages', href: '/workspace/messages', icon: <MessageSquare className="h-4 w-4" /> },
     { id: 'notifications', label: 'Notifications', href: '/workspace/notifications', icon: <Inbox className="h-4 w-4" /> },
-    { id: 'settings', label: 'Settings', href: '/workspace/settings', icon: <Settings className="h-4 w-4" /> },
   ];
 
   const activeNav = navItems.find(
