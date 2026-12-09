@@ -82,7 +82,9 @@ export default function AdminUsersPage() {
   }
 
   const users = usersQuery.data?.users ?? [];
-  const roles = usersQuery.data?.roles ?? [];
+  const roles = (usersQuery.data?.roles ?? []).filter(
+    (r) => r.code === SystemRole.INDEPENDENT_AGENT || r.code === SystemRole.SUPER_ADMIN,
+  );
 
   return (
     <div className="space-y-6">

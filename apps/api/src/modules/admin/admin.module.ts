@@ -600,6 +600,7 @@ export class AdminService {
         },
       }),
       this.prisma.role.findMany({
+        where: { code: { in: [SystemRole.INDEPENDENT_AGENT, SystemRole.SUPER_ADMIN] } },
         orderBy: { code: 'asc' },
         select: { id: true, code: true, name: true, description: true },
       }),
@@ -626,6 +627,12 @@ export class AdminService {
     });
     if (!target || target.deletedAt) {
       throw new NotFoundException('User account not found.');
+    }
+
+    const allowedCodes = new Set<string>([SystemRole.INDEPENDENT_AGENT, SystemRole.SUPER_ADMIN]);
+    const disallowed = uniqueCodes.filter((c) => !allowedCodes.has(c));
+    if (disallowed.length > 0) {
+      throw new BadRequestException(`Only INDEPENDENT_AGENT and SUPER_ADMIN roles can be assigned.`);
     }
 
     const matchedRoles = await this.prisma.role.findMany({
