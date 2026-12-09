@@ -400,12 +400,13 @@ export default function BusinessRequirementsPage() {
                 <Label htmlFor="req-state">State / Union Territory</Label>
                 <Select
                   id="req-state"
+                  required
                   value={form.stateId || selectedCity?.stateId || ''}
                   onChange={(e) => {
                     const nextStateId = e.target.value;
                     const matchingCities = nextStateId
                       ? cities.filter((c) => c.stateId === nextStateId)
-                      : cities;
+                      : [];
                     const firstCity = matchingCities[0];
                     setForm((p) => ({
                       ...p,
@@ -415,7 +416,7 @@ export default function BusinessRequirementsPage() {
                     }));
                   }}
                 >
-                  <option value="">All States</option>
+                  <option value="">Select State / UT</option>
                   {states.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
@@ -428,7 +429,9 @@ export default function BusinessRequirementsPage() {
                 <Label htmlFor="req-city">Target City</Label>
                 <Select
                   id="req-city"
-                  value={form.cityId}
+                  required
+                  disabled={!(form.stateId || selectedCity?.stateId)}
+                  value={form.stateId || selectedCity?.stateId ? form.cityId : ''}
                   onChange={(e) => {
                     const nextCity = citiesById.get(e.target.value);
                     setForm((p) => ({
@@ -439,10 +442,12 @@ export default function BusinessRequirementsPage() {
                     }));
                   }}
                 >
-                  <option value="">Select city</option>
+                  <option value="">
+                    {form.stateId || selectedCity?.stateId ? 'Select city' : 'Select a state first'}
+                  </option>
                   {stateCities.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({c.stateName})
+                      {c.name}
                     </option>
                   ))}
                 </Select>

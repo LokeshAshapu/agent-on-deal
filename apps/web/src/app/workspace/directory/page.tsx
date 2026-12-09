@@ -154,8 +154,13 @@ export default function BusinessPartnerDirectoryPage() {
           </div>
           <div>
             <Label htmlFor="dir-city">Operating City</Label>
-            <Select id="dir-city" value={cityId} onChange={(e) => setCityId(e.target.value)}>
-              <option value="">All Cities</option>
+            <Select
+              id="dir-city"
+              disabled={!stateId}
+              value={stateId ? cityId : ''}
+              onChange={(e) => setCityId(e.target.value)}
+            >
+              <option value="">{stateId ? 'All Inventory Cities' : 'Select a state first'}</option>
               {filteredCities.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}

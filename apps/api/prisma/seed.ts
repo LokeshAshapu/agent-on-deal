@@ -1582,69 +1582,116 @@ async function main() {
     });
   }
 
-  // 12. All Indian States / UTs, Cities, and Localities
+  // 12. All Indian States / UTs, Cities, and Localities (bulk-seeded for fast remote DB runs)
+  await prisma.state.createMany({
+    data: INDIA_STATES_AND_CITIES.map((s) => ({
+      countryId: india.id,
+      code: s.code,
+      name: s.name,
+      slug: s.slug,
+    })),
+    skipDuplicates: true,
+  });
+
+  const allIndiaStates = await prisma.state.findMany({
+    where: { countryId: india.id },
+    select: { id: true, slug: true, name: true },
+  });
+  const stateBySlug = new Map(allIndiaStates.map((s) => [s.slug, s]));
+
+  const cityCreateRows: Array<{
+    stateId: string;
+    name: string;
+    slug: string;
+    latitude: number;
+    longitude: number;
+    isPopular: boolean;
+    guideSummary: string;
+  }> = [];
+
+  for (const stateSpec of INDIA_STATES_AND_CITIES) {
+    const state = stateBySlug.get(stateSpec.slug);
+    if (!state) continue;
+    for (const citySpec of stateSpec.cities) {
+      cityCreateRows.push({
+        stateId: state.id,
+        name: citySpec.name,
+        slug: citySpec.slug,
+        latitude: citySpec.lat,
+        longitude: citySpec.lng,
+        isPopular: Boolean(citySpec.isPopular),
+        guideSummary: `Verified real estate investment and residential market in ${citySpec.name}, ${stateSpec.name}.`,
+      });
+    }
+  }
+
+  await prisma.city.createMany({
+    data: cityCreateRows,
+    skipDuplicates: true,
+  });
+
+  const allIndiaCities = await prisma.city.findMany({
+    where: { state: { countryId: india.id } },
+    select: { id: true, slug: true, stateId: true },
+  });
+  const cityBySlug = new Map(allIndiaCities.map((c) => [c.slug, c]));
+
+  const localityCreateRows: Array<{
+    cityId: string;
+    name: string;
+    slug: string;
+    latitude: number;
+    longitude: number;
+    isPopular: boolean;
+  }> = [];
+  const firstLocalitySlugByCitySlug = new Map<string, { locSlug: string; locName: string }>();
+
+  for (const stateSpec of INDIA_STATES_AND_CITIES) {
+    for (const citySpec of stateSpec.cities) {
+      const city = cityBySlug.get(citySpec.slug);
+      if (!city) continue;
+      for (const locName of citySpec.localities) {
+        const locSlug = `${locName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${citySpec.slug}`;
+        localityCreateRows.push({
+          cityId: city.id,
+          name: locName,
+          slug: locSlug,
+          latitude: citySpec.lat,
+          longitude: citySpec.lng,
+          isPopular: true,
+        });
+        if (!firstLocalitySlugByCitySlug.has(citySpec.slug)) {
+          firstLocalitySlugByCitySlug.set(citySpec.slug, { locSlug, locName });
+        }
+      }
+    }
+  }
+
+  await prisma.locality.createMany({
+    data: localityCreateRows,
+    skipDuplicates: true,
+  });
+
+  const allIndiaLocalities = await prisma.locality.findMany({
+    where: { slug: { in: Array.from(firstLocalitySlugByCitySlug.values()).map((v) => v.locSlug) } },
+    select: { id: true, slug: true, name: true },
+  });
+  const localityBySlug = new Map(allIndiaLocalities.map((l) => [l.slug, l]));
+
   const seededLocationsByCitySlug = new Map<
     string,
     { stateId: string; cityId: string; localityId: string; localityName: string }
   >();
-
-  for (const stateSpec of INDIA_STATES_AND_CITIES) {
-    const state = await prisma.state.upsert({
-      where: { slug: stateSpec.slug },
-      update: { name: stateSpec.name, code: stateSpec.code },
-      create: {
-        countryId: india.id,
-        code: stateSpec.code,
-        name: stateSpec.name,
-        slug: stateSpec.slug,
-      },
-    });
-
-    for (const citySpec of stateSpec.cities) {
-      const city = await prisma.city.upsert({
-        where: { slug: citySpec.slug },
-        update: { stateId: state.id, name: citySpec.name },
-        create: {
-          stateId: state.id,
-          name: citySpec.name,
-          slug: citySpec.slug,
-          latitude: citySpec.lat,
-          longitude: citySpec.lng,
-          isPopular: Boolean(citySpec.isPopular),
-          guideSummary: `Verified real estate investment and residential market in ${citySpec.name}, ${stateSpec.name}.`,
-        },
+  for (const [citySlug, first] of firstLocalitySlugByCitySlug.entries()) {
+    const city = cityBySlug.get(citySlug);
+    const loc = localityBySlug.get(first.locSlug);
+    if (city && loc) {
+      seededLocationsByCitySlug.set(citySlug, {
+        stateId: city.stateId,
+        cityId: city.id,
+        localityId: loc.id,
+        localityName: loc.name,
       });
-
-      let firstLocalityId = '';
-      let firstLocalityName = '';
-      for (const locName of citySpec.localities) {
-        const locSlug = `${locName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${citySpec.slug}`;
-        const locality = await prisma.locality.upsert({
-          where: { slug: locSlug },
-          update: { cityId: city.id, name: locName },
-          create: {
-            cityId: city.id,
-            name: locName,
-            slug: locSlug,
-            latitude: citySpec.lat,
-            longitude: citySpec.lng,
-            isPopular: true,
-          },
-        });
-        if (!firstLocalityId) {
-          firstLocalityId = locality.id;
-          firstLocalityName = locality.name;
-        }
-      }
-
-      if (firstLocalityId) {
-        seededLocationsByCitySlug.set(citySpec.slug, {
-          stateId: state.id,
-          cityId: city.id,
-          localityId: firstLocalityId,
-          localityName: firstLocalityName,
-        });
-      }
     }
   }
 
