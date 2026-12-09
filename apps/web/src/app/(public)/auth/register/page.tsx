@@ -177,7 +177,7 @@ export default function RegisterPage() {
       <div className="hidden lg:flex lg:col-span-5 p-6">
         <div className="relative flex w-full min-h-[620px] flex-col justify-between overflow-hidden rounded-2xl bg-[#111111] p-8 text-white">
           <img
-            src="/images/hero-villa.png"
+            src="/images/hero-villa.jpg"
             alt="Architectural residence representing AOD B2B agent network"
             className="absolute inset-0 h-full w-full object-cover"
           />

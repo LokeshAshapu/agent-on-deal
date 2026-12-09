@@ -67,7 +67,7 @@ export default function LoginPage() {
       <div className="hidden lg:flex lg:col-span-6 p-6">
         <div className="relative flex w-full min-h-[540px] flex-col justify-between overflow-hidden rounded-2xl bg-[#111111] p-8 text-white">
           <img
-            src="/images/hero-villa.png"
+            src="/images/hero-villa.jpg"
             alt="Architectural residence representing verified real-estate advisors"
             className="absolute inset-0 h-full w-full object-cover"
           />

@@ -111,7 +111,7 @@ export default function AgentNetworkLandingPage() {
       <section className="mx-auto max-w-7xl px-4 pt-3 pb-8 sm:px-6 lg:px-8">
         <div className="relative flex min-h-[400px] flex-col justify-between overflow-hidden rounded-[12px] bg-[#111111] sm:min-h-[460px] lg:min-h-[500px]">
           <img
-            src="/images/hero-villa.png"
+            src="/images/hero-villa.jpg"
             alt="Architectural glass villa backdrop representing verified real estate partnerships"
             className="absolute inset-0 h-full w-full object-cover"
           />
