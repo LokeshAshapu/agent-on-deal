@@ -553,6 +553,151 @@ export class AdminService {
       take: 150,
     });
   }
+
+  async listUsers(query: { search?: string; role?: string }) {
+    const search = query.search?.trim();
+    const roleFilter = query.role?.trim();
+
+    const [users, roles] = await Promise.all([
+      this.prisma.user.findMany({
+        where: {
+          deletedAt: null,
+          ...(search
+            ? {
+                OR: [
+                  { fullName: { contains: search, mode: 'insensitive' } },
+                  { email: { contains: search, mode: 'insensitive' } },
+                ],
+              }
+            : {}),
+          ...(roleFilter
+            ? {
+                userRoles: {
+                  some: { role: { code: roleFilter } },
+                },
+              }
+            : {}),
+        },
+        orderBy: [{ createdAt: 'desc' }],
+        take: 200,
+        select: {
+          id: true,
+          fullName: true,
+          email: true,
+          status: true,
+          emailVerified: true,
+          createdAt: true,
+          userRoles: {
+            include: {
+              role: { select: { id: true, code: true, name: true } },
+            },
+          },
+          organisationMemberships: {
+            include: {
+              organisation: { select: { id: true, name: true, type: true } },
+            },
+          },
+        },
+      }),
+      this.prisma.role.findMany({
+        orderBy: { code: 'asc' },
+        select: { id: true, code: true, name: true, description: true },
+      }),
+    ]);
+
+    return { users, roles };
+  }
+
+  async updateUserRoles(adminUserId: string, targetUserId: string, roleCodes: string[]) {
+    if (!Array.isArray(roleCodes)) {
+      throw new BadRequestException('roleCodes must be an array of role codes.');
+    }
+    const uniqueCodes = Array.from(new Set(roleCodes.map((c) => String(c).trim()).filter(Boolean)));
+    if (uniqueCodes.length === 0) {
+      throw new BadRequestException('A user must have at least one assigned role.');
+    }
+    if (adminUserId === targetUserId && !uniqueCodes.includes(SystemRole.SUPER_ADMIN)) {
+      throw new BadRequestException('You cannot remove SUPER_ADMIN from your own account.');
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      include: { userRoles: { include: { role: { select: { code: true } } } } },
+    });
+    if (!target || target.deletedAt) {
+      throw new NotFoundException('User account not found.');
+    }
+
+    const matchedRoles = await this.prisma.role.findMany({
+      where: { code: { in: uniqueCodes } },
+      select: { id: true, code: true, name: true },
+    });
+    if (matchedRoles.length !== uniqueCodes.length) {
+      const foundSet = new Set(matchedRoles.map((r) => r.code));
+      const invalid = uniqueCodes.filter((c) => !foundSet.has(c));
+      throw new BadRequestException(`Unknown role code(s): ${invalid.join(', ')}`);
+    }
+
+    const previousCodes = target.userRoles.map((ur) => ur.role.code);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.userRole.deleteMany({ where: { userId: targetUserId } });
+      await tx.userRole.createMany({
+        data: matchedRoles.map((role) => ({
+          userId: targetUserId,
+          roleId: role.id,
+        })),
+      });
+    });
+
+    await this.audit.log({
+      actorUserId: adminUserId,
+      action: 'CORE_ADMIN_USER_ROLES_UPDATED',
+      resourceType: 'USER',
+      resourceId: targetUserId,
+      metadata: { previousCodes, nextCodes: uniqueCodes },
+    });
+
+    return {
+      userId: targetUserId,
+      roles: matchedRoles,
+    };
+  }
+
+  async updateUserAccountStatus(
+    adminUserId: string,
+    targetUserId: string,
+    status: AccountStatus,
+    reason?: string,
+  ) {
+    if (!Object.values(AccountStatus).includes(status)) {
+      throw new BadRequestException('Invalid account status.');
+    }
+    if (adminUserId === targetUserId && status !== AccountStatus.ACTIVE) {
+      throw new BadRequestException('You cannot suspend your own active Super Admin account.');
+    }
+
+    const target = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!target || target.deletedAt) {
+      throw new NotFoundException('User account not found.');
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: targetUserId },
+      data: { status },
+      select: { id: true, status: true },
+    });
+
+    await this.audit.log({
+      actorUserId: adminUserId,
+      action: 'CORE_ADMIN_USER_STATUS_UPDATED',
+      resourceType: 'USER',
+      resourceId: targetUserId,
+      metadata: { previousStatus: target.status, nextStatus: status, reason: reason || null },
+    });
+
+    return updated;
+  }
 }
 
 @ApiTags('core-admin')
@@ -671,6 +816,32 @@ export class AdminController {
   @Get('disclosure/policy')
   getDisclosurePolicy() {
     return this.disclosure.getPolicyStatus();
+  }
+
+  @RequirePlatformRoles(SystemRole.SUPER_ADMIN)
+  @Get('users')
+  listUsers(@Query('search') search?: string, @Query('role') role?: string) {
+    return this.admin.listUsers({ search, role });
+  }
+
+  @RequirePlatformRoles(SystemRole.SUPER_ADMIN)
+  @Patch('users/:userId/roles')
+  updateUserRoles(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: { roleCodes: string[] },
+  ) {
+    return this.admin.updateUserRoles(user.userId, userId, body?.roleCodes);
+  }
+
+  @RequirePlatformRoles(SystemRole.SUPER_ADMIN)
+  @Patch('users/:userId/status')
+  updateUserAccountStatus(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Body() body: { status: AccountStatus; reason?: string },
+  ) {
+    return this.admin.updateUserAccountStatus(user.userId, userId, body?.status, body?.reason);
   }
 }
 

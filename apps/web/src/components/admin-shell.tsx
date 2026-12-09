@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
+  UserCog,
   Users,
 } from 'lucide-react';
 import { SystemRole, type AuthUserSession } from '@aod/types';
@@ -114,6 +115,9 @@ function AdminAuthGate({ children }: { children: React.ReactNode }) {
     { id: 'matching', label: 'Matching Config', href: '/admin/matching', icon: <SlidersHorizontal className="h-4 w-4" /> },
     { id: 'deals', label: 'Deals & Settlements', href: '/admin/deals', icon: <Handshake className="h-4 w-4" /> },
     { id: 'support', label: 'Support & Disputes', href: '/admin/support', icon: <LifeBuoy className="h-4 w-4" /> },
+    ...(user.roles.includes(SystemRole.SUPER_ADMIN)
+      ? [{ id: 'users', label: 'Users & Roles', href: '/admin/users', icon: <UserCog className="h-4 w-4" /> }]
+      : []),
     { id: 'security', label: 'Audit & Integrations', href: '/admin/security', icon: <ShieldCheck className="h-4 w-4" /> },
   ];
 

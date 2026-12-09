@@ -659,6 +659,29 @@ export interface CoreApiTransport {
   patch<T>(path: string, body?: unknown, organisationId?: string | null): Promise<{ data: T; meta?: PaginationMeta & Record<string, unknown> }>;
 }
 
+export interface AdminUserRoleOption {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+}
+
+export interface AdminUserRow {
+  id: string;
+  fullName: string;
+  email: string;
+  status: string;
+  emailVerified: boolean;
+  createdAt: string;
+  userRoles: Array<{ role: { id: string; code: string; name: string } }>;
+  organisationMemberships: Array<{ organisation: { id: string; name: string; type: string } }>;
+}
+
+export interface AdminUsersListResponse {
+  users: AdminUserRow[];
+  roles: AdminUserRoleOption[];
+}
+
 export function createCoreApi(client: CoreApiTransport) {
   return {
     agents: {
@@ -910,6 +933,14 @@ export function createCoreApi(client: CoreApiTransport) {
         ),
       listAuditLogs: () => client.get<DisclosureAuditEventRow[]>('/core/admin/disclosure/audit-logs'),
       getDisclosurePolicy: () => client.get<DisclosurePolicyStatus>('/core/admin/disclosure/policy'),
+      listUsers: (query?: { search?: string; role?: string }) =>
+        client.get<AdminUsersListResponse>('/core/admin/users', query),
+      updateUserRoles: (userId: string, roleCodes: string[]) =>
+        client.patch<{ userId: string; roles: AdminUserRoleOption[] }>(`/core/admin/users/${userId}/roles`, {
+          roleCodes,
+        }),
+      updateUserStatus: (userId: string, body: { status: 'ACTIVE' | 'SUSPENDED' | 'PENDING'; reason?: string }) =>
+        client.patch<{ id: string; status: string }>(`/core/admin/users/${userId}/status`, body),
     },
   };
 }
