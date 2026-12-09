@@ -576,7 +576,13 @@ export class AdminService {
                   some: { role: { code: roleFilter } },
                 },
               }
-            : {}),
+            : {
+                userRoles: {
+                  some: {
+                    role: { code: { in: [SystemRole.INDEPENDENT_AGENT, SystemRole.SUPER_ADMIN] } },
+                  },
+                },
+              }),
         },
         orderBy: [{ createdAt: 'desc' }],
         take: 200,
@@ -588,6 +594,9 @@ export class AdminService {
           emailVerified: true,
           createdAt: true,
           userRoles: {
+            where: {
+              role: { code: { in: [SystemRole.INDEPENDENT_AGENT, SystemRole.SUPER_ADMIN] } },
+            },
             include: {
               role: { select: { id: true, code: true, name: true } },
             },

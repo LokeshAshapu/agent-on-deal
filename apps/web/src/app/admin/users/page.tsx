@@ -61,7 +61,11 @@ export default function AdminUsersPage() {
 
   const openRoleEditor = (u: AdminUserRow) => {
     setEditingUser(u);
-    setSelectedRoles(u.userRoles.map((ur) => ur.role.code));
+    setSelectedRoles(
+      u.userRoles
+        .map((ur) => ur.role.code)
+        .filter((code) => code === SystemRole.INDEPENDENT_AGENT || code === SystemRole.SUPER_ADMIN),
+    );
     setFormError(null);
   };
 
