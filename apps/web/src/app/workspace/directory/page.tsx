@@ -32,11 +32,22 @@ export default function BusinessPartnerDirectoryPage() {
 
   const inventoryCitiesQuery = useQuery({
     queryKey: ['core-agent-directory-inventory-cities', user?.id, stateId],
-    enabled: Boolean(user && accessToken),
+    enabled: Boolean(user && accessToken && stateId),
     queryFn: async () => (await businessApi.core.agents.listInventoryCities(stateId || undefined)).data,
   });
 
-  const filteredCities = inventoryCitiesQuery.data ?? [];
+  const inventoryCountByCityId = React.useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of inventoryCitiesQuery.data ?? []) {
+      map.set(c.id, c.inventoryCount);
+    }
+    return map;
+  }, [inventoryCitiesQuery.data]);
+
+  const filteredCities = React.useMemo(() => {
+    if (!stateId) return [];
+    return states.find((s) => s.id === stateId)?.cities ?? [];
+  }, [stateId, states]);
 
   const directoryQuery = useQuery({
     queryKey: ['core-agent-directory', user?.id, stateId, cityId, search, verifiedOnly],
@@ -160,12 +171,15 @@ export default function BusinessPartnerDirectoryPage() {
               value={stateId ? cityId : ''}
               onChange={(e) => setCityId(e.target.value)}
             >
-              <option value="">{stateId ? 'All Inventory Cities' : 'Select a state first'}</option>
-              {filteredCities.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              <option value="">{stateId ? 'All Cities in State' : 'Select a state first'}</option>
+              {filteredCities.map((c) => {
+                const invCount = inventoryCountByCityId.get(c.id) ?? 0;
+                return (
+                  <option key={c.id} value={c.id}>
+                    {invCount > 0 ? `${c.name} (${invCount} inventory)` : c.name}
+                  </option>
+                );
+              })}
             </Select>
           </div>
           <label className="flex items-center gap-2 rounded-lg border border-[#E6E6E6] px-3 py-2 text-xs h-10">
@@ -204,39 +218,44 @@ export default function BusinessPartnerDirectoryPage() {
             const isPending = conn?.status === 'PENDING';
 
             return (
-              <Card key={agent.agentProfileId}>
-                <CardContent className="space-y-3 p-5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-bold text-[#181818]">{agent.fullName}</h2>
-                      <p className="text-xs text-[#616161]">
-                        {agent.agencyName || 'Independent Agent'} · {agent.primaryCity?.name || 'Multi-City'}
-                      </p>
+              <Card key={agent.agentProfileId} className="flex h-full flex-col">
+                <CardContent className="flex flex-1 flex-col justify-between gap-4 p-5">
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h2 className="text-base font-bold text-[#181818] truncate">{agent.fullName}</h2>
+                        <p className="text-xs text-[#616161] truncate">
+                          {agent.agencyName || 'Independent Agent'} · {agent.primaryCity?.name || 'Multi-City'}
+                        </p>
+                      </div>
+                      <Badge tone={statusBadgeTone(agent.verificationStatus)} className="shrink-0">
+                        <BadgeCheck className="mr-1 h-3 w-3" />
+                        {formatEnumLabel(agent.verificationStatus)}
+                      </Badge>
                     </div>
-                    <Badge tone={statusBadgeTone(agent.verificationStatus)}>
-                      <BadgeCheck className="mr-1 h-3 w-3" />
-                      {formatEnumLabel(agent.verificationStatus)}
-                    </Badge>
-                  </div>
 
-                  {agent.bio ? <p className="line-clamp-2 text-xs text-[#616161]">{agent.bio}</p> : null}
+                    <p className="line-clamp-2 min-h-[2rem] text-xs text-[#616161]">
+                      {agent.bio || 'Verified Clean Core B2B real estate advisor.'}
+                    </p>
 
-                  <div className="flex flex-wrap gap-1.5">
-                    {agent.hasVerifiedRera ? <Badge tone="success">RERA Verified</Badge> : null}
-                    {agent.hasLicense ? <Badge tone="neutral">Licensed</Badge> : null}
-                    <Badge tone="neutral">{agent.experienceYears}+ yrs exp</Badge>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F7F8] p-2.5 text-xs">
-                    <div>
-                      <p className="text-[11px] text-[#616161]">Open Inventory</p>
-                      <p className="font-bold text-[#181818]">{agent.openInventoryCount}</p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] text-[#616161]">Open Requirements</p>
-                      <p className="font-bold text-[#181818]">{agent.openRequirementCount}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {agent.hasVerifiedRera ? <Badge tone="success">RERA Verified</Badge> : null}
+                      {agent.hasLicense ? <Badge tone="neutral">Licensed</Badge> : null}
+                      <Badge tone="neutral">{agent.experienceYears}+ yrs exp</Badge>
                     </div>
                   </div>
+
+                  <div className="mt-auto space-y-3">
+                    <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F7F7F8] p-2.5 text-xs">
+                      <div>
+                        <p className="text-[11px] text-[#616161]">Open Inventory</p>
+                        <p className="font-bold text-[#181818]">{agent.openInventoryCount}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-[#616161]">Open Requirements</p>
+                        <p className="font-bold text-[#181818]">{agent.openRequirementCount}</p>
+                      </div>
+                    </div>
 
                   {isAccepted && conn ? (
                     <div className="space-y-2 border-t border-[#E6E6E6] pt-3">
@@ -313,6 +332,7 @@ export default function BusinessPartnerDirectoryPage() {
                       </Button>
                     </div>
                   )}
+                  </div>
                 </CardContent>
               </Card>
             );
