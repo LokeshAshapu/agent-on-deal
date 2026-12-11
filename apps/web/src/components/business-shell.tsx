@@ -12,16 +12,13 @@ import {
   CreditCard,
   FileSearch,
   GitCompare,
-  GraduationCap,
   Handshake,
   Home,
-  Inbox,
   KeyRound,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   ShieldAlert,
-  Users,
 } from 'lucide-react';
 import { SystemRole, type AuthUserSession } from '@aod/types';
 import { createRealtimeSocket } from '@aod/api-client';
@@ -205,13 +202,10 @@ function BusinessAuthGate({ children }: { children: React.ReactNode }) {
   const navItems: NavItem[] = [
     { id: 'overview', label: 'Overview', href: '/workspace', icon: <LayoutDashboard className="h-4 w-4" /> },
     { id: 'profile', label: 'My Profile & Verification', href: '/workspace/profile', icon: <ClipboardCheck className="h-4 w-4" /> },
-    { id: 'onboarding', label: 'Onboarding & RERA', href: '/workspace/onboarding', icon: <GraduationCap className="h-4 w-4" /> },
-    { id: 'directory', label: 'Partner Directory', href: '/workspace/directory', icon: <Users className="h-4 w-4" /> },
     { id: 'inventory', label: 'Sell Inventory', href: '/workspace/inventory', icon: <Building2 className="h-4 w-4" /> },
     { id: 'requirements', label: 'Buyer Requirements', href: '/workspace/requirements', icon: <FileSearch className="h-4 w-4" /> },
     { id: 'matches', label: 'Agent Matches', href: '/workspace/matches', icon: <GitCompare className="h-4 w-4" /> },
     { id: 'messages', label: 'Messages', href: '/workspace/messages', icon: <MessageSquare className="h-4 w-4" /> },
-    { id: 'notifications', label: 'Notifications', href: '/workspace/notifications', icon: <Inbox className="h-4 w-4" /> },
   ];
 
   const activeNav = navItems.find(

@@ -1,7 +1,6 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, Download, Plus, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
 import {
@@ -256,11 +255,6 @@ export default function BusinessProfilePage() {
             Authoritative Clean Core credentials used across both Seller Inventory and Buyer Requirement matching.
           </p>
         </div>
-        <Link href="/workspace/directory">
-          <Button variant="outline" size="sm">
-            Preview Partner Directory
-          </Button>
-        </Link>
       </div>
 
       {statusMessage ? (

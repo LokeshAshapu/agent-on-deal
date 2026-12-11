@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, MessageSquare, Search } from 'lucide-react';
-import { Badge, Button, Card, CardContent, EmptyState, Input, SegmentedTabs, Skeleton } from '@aod/ui';
+import { Badge, Button, Card, EmptyState, Input, Skeleton } from '@aod/ui';
 import { CollaborationChat } from '@/components/core/collaboration-chat';
 import { statusBadgeTone } from '@/components/core/status-helpers';
 import { businessApi, useBusinessStore } from '@/lib/business-store';
@@ -12,7 +12,6 @@ import { businessApi, useBusinessStore } from '@/lib/business-store';
 export default function BusinessMessagesPage() {
   const { user, accessToken } = useBusinessStore();
   const [selectedId, setSelectedId] = React.useState<string | null>(null);
-  const [threadScope, setThreadScope] = React.useState<'DIRECT' | 'DISCLOSURE'>('DIRECT');
   const [search, setSearch] = React.useState('');
   const [mobilePane, setMobilePane] = React.useState<'list' | 'chat'>('list');
 
@@ -27,36 +26,16 @@ export default function BusinessMessagesPage() {
     queryFn: async () => (await businessApi.core.messaging.listConversations()).data,
   });
 
-  const directCount = React.useMemo(
-    () => (conversationsQuery.data ?? []).filter((c) => !c.collaborationId).length,
-    [conversationsQuery.data],
-  );
-  const disclosureCount = React.useMemo(
-    () => (conversationsQuery.data ?? []).filter((c) => Boolean(c.collaborationId)).length,
-    [conversationsQuery.data],
-  );
-
-  React.useEffect(() => {
-    const list = conversationsQuery.data ?? [];
-    if (!selectedId || list.length === 0) return;
-    const target = list.find((c) => c.id === selectedId);
-    if (target) {
-      setThreadScope(target.collaborationId ? 'DISCLOSURE' : 'DIRECT');
-    }
-  }, [conversationsQuery.data, selectedId]);
-
   const filtered = React.useMemo(() => {
-    const list = (conversationsQuery.data ?? []).filter((c) =>
-      threadScope === 'DISCLOSURE' ? Boolean(c.collaborationId) : !c.collaborationId,
-    );
+    const list = conversationsQuery.data ?? [];
     const term = search.trim().toLowerCase();
     if (!term) return list;
     return list.filter((c) =>
-      `${c.counterpart.fullName} ${c.context.inventory.title} ${c.context.requirement.title} ${c.context.inventory.approxAreaLabel}`
+      `${c.counterpart.fullName} ${c.context.inventory.approxAreaLabel}`
         .toLowerCase()
         .includes(term),
     );
-  }, [conversationsQuery.data, search, threadScope]);
+  }, [conversationsQuery.data, search]);
 
   React.useEffect(() => {
     if (filtered.length > 0 && !filtered.some((c) => c.id === selectedId)) {
@@ -75,20 +54,10 @@ export default function BusinessMessagesPage() {
           <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
             Workspace / Partner Messages
           </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Partner &amp; Match Messages</h1>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Matched Agent Messages</h1>
           <p className="mt-1 text-xs text-[#525252]">
-            Communicate directly with verified agents or discuss system-matched deals.
+            Communicate directly with your system-matched partner agents.
           </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <SegmentedTabs
-            value={threadScope}
-            onChange={(v) => setThreadScope(v as 'DIRECT' | 'DISCLOSURE')}
-            items={[
-              { id: 'DIRECT', label: `Direct Chats (${directCount})` },
-              { id: 'DISCLOSURE', label: `Match Threads (${disclosureCount})` },
-            ]}
-          />
         </div>
       </div>
 
@@ -98,10 +67,10 @@ export default function BusinessMessagesPage() {
         <EmptyState
           icon={<MessageSquare className="h-8 w-8 text-[#DC2626]" />}
           title="No Conversations Yet"
-          description="Message any partner agent directly from the Partner Directory, or add Sell Inventory / Buyer Requirements for automatic system matching."
+          description="Add Sell Inventory or Buyer Requirements. When the system finds a match, a conversation opens here automatically."
           action={
-            <Link href="/workspace/directory">
-              <Button size="sm">Open Partner Directory</Button>
+            <Link href="/workspace/matches">
+              <Button size="sm">View Agent Matches</Button>
             </Link>
           }
         />
