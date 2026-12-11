@@ -1,10 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { BadgeCheck, Eye, MessageSquare, Users } from 'lucide-react';
+import { BadgeCheck, MessageSquare, Users } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -15,7 +14,6 @@ import {
   Label,
   Select,
   Skeleton,
-  buttonVariants,
 } from '@aod/ui';
 import { formatEnumLabel, statusBadgeTone } from '@/components/core/status-helpers';
 import { useLocationsHierarchy } from '@/components/core/use-locations-hierarchy';
@@ -208,23 +206,15 @@ export default function BusinessPartnerDirectoryPage() {
                 </div>
 
                 <div className="mt-auto border-t border-[#E6E6E6] pt-3">
-                  <div className="grid grid-cols-2 gap-2">
-                    <Link
-                      href={`/workspace/directory/${agent.userId}`}
-                      className={buttonVariants({ size: 'sm', variant: 'outline', className: 'w-full' })}
-                    >
-                      <Eye className="mr-1.5 h-3.5 w-3.5" /> View Profile
-                    </Link>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      className="w-full"
-                      disabled={messageMutation.isPending}
-                      onClick={() => messageMutation.mutate(agent.userId)}
-                    >
-                      <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Message
-                    </Button>
-                  </div>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    className="w-full"
+                    disabled={messageMutation.isPending}
+                    onClick={() => messageMutation.mutate(agent.userId)}
+                  >
+                    <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Message
+                  </Button>
                 </div>
               </CardContent>
             </Card>

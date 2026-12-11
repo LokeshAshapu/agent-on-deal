@@ -149,8 +149,35 @@ export class CollaborationsService {
           canCancelRequest:
             m.status === CoreMatchStatus.REQUESTED && m.requestedByUserId === userId,
           collaboration: m.collaboration,
-          inventory: this.disclosure.projectInventoryByStage(m.inventory, stage),
-          requirement: this.disclosure.projectRequirementByStage(m.requirement, stage),
+          inventory:
+            m.inventoryAgentUserId === userId
+              ? this.disclosure.projectInventoryByStage(m.inventory, stage)
+              : {
+                  id: m.inventory.id,
+                  title: 'Matched Property Mandate',
+                  summary: 'Private partner property mandate matched by the internal system.',
+                  approxAreaLabel: m.inventory.approxAreaLabel,
+                  category: m.inventory.category,
+                  propertyType: m.inventory.propertyType,
+                  purpose: m.inventory.purpose,
+                  currency: m.inventory.currency,
+                  askingPrice: null,
+                  media: [],
+                },
+          requirement:
+            m.requirementAgentUserId === userId
+              ? this.disclosure.projectRequirementByStage(m.requirement, stage)
+              : {
+                  id: m.requirement.id,
+                  title: 'Matched Buyer Requirement',
+                  summary: 'Private partner buyer brief matched by the internal system.',
+                  category: m.requirement.category,
+                  propertyType: m.requirement.propertyType,
+                  purpose: m.requirement.purpose,
+                  currency: m.requirement.currency,
+                  budgetMin: null,
+                  budgetMax: null,
+                },
         };
       }),
       collaborations,

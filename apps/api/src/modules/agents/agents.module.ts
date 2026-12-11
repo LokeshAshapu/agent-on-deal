@@ -1289,15 +1289,6 @@ export class AgentsController {
     }
     return this.agents.respondDirectConnection(user.userId, connectionId, body.decision);
   }
-
-  @ApiBearerAuth()
-  @Get('connections/:partnerUserId/profile')
-  getConnectedPartnerProfile(
-    @CurrentUser() user: AuthenticatedRequestUser,
-    @Param('partnerUserId') partnerUserId: string,
-  ) {
-    return this.agents.getConnectedPartnerProfile(user.userId, partnerUserId);
-  }
 }
 
 @Module({

@@ -183,9 +183,9 @@ export default function BusinessMessagesPage() {
               headerTitle={activeConv?.counterpart.fullName}
               headerAction={
                 activeConv?.collaborationId ? (
-                  <Link href={`/workspace/collaborations/${activeConv.collaborationId}`}>
+                  <Link href="/workspace/matches">
                     <Button size="sm" variant="outline">
-                      Disclosure Workspace
+                      View System Matches
                     </Button>
                   </Link>
                 ) : null
