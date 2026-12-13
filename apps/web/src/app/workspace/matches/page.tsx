@@ -175,9 +175,9 @@ export default function BusinessMatchesPage() {
           }
         />
       ) : (
-        <div className="space-y-4">
+        <div className="mx-auto w-full max-w-lg space-y-4 py-2">
           {activeMatches.length > 1 ? (
-            <p className="text-xs font-medium text-[#525252]">
+            <p className="text-center text-xs font-medium text-[#525252]">
               Showing <strong>1 of {activeMatches.length}</strong> active matches — respond to proceed to the next match.
             </p>
           ) : null}
@@ -199,95 +199,118 @@ export default function BusinessMatchesPage() {
               : m.requestedByUserId === user?.id;
 
             return (
-              <Card key={m.id}>
-                <CardContent className="space-y-3 p-5">
-                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                    <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#E6E6E6] bg-[#F7F7F8] text-[#DC2626]">
-                        <Building2 className="h-5 w-5" />
-                      </div>
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge tone={isDealConfirmed ? 'success' : isClosed ? 'neutral' : 'success'}>
-                            {isDealConfirmed
-                              ? 'Deal Confirmed by Both'
-                              : m.status === 'EXPIRED'
-                                ? 'Expired · Moved to Next Match'
-                                : isClosed
-                                  ? 'Closed · Not a Fit'
-                                  : 'System Matched'}
-                          </Badge>
-                          <Badge tone="neutral">Score {m.matchScore}%</Badge>
-                          <Badge tone="neutral">
-                            {isMyInventory ? 'Your Sell Mandate' : 'Your Buyer Brief'}
-                          </Badge>
-                          {!isClosed && partnerInterestedAt && !myInterestedAt ? (
-                            <Badge tone="warning">
-                              <Clock className="mr-1 h-3 w-3" />
-                              Partner Interested · Respond by{' '}
-                              {interestExpiresAt ? new Date(interestExpiresAt).toLocaleDateString() : '2 business days'}
-                            </Badge>
-                          ) : null}
-                          {!isClosed && myInterestedAt && !partnerInterestedAt ? (
-                            <Badge tone="warning">
-                              <Clock className="mr-1 h-3 w-3" />
-                              You Marked Interested · Partner due by{' '}
-                              {interestExpiresAt ? new Date(interestExpiresAt).toLocaleDateString() : '2 business days'}
-                            </Badge>
-                          ) : null}
-                        </div>
-                        <h2 className="text-sm font-bold text-[#181818]">
-                          {isMyInventory ? m.inventory.title : m.requirement.title}
-                        </h2>
-                        <p className="text-xs text-[#616161]">
-                          Market Area: {m.inventory.approxAreaLabel} · Compatibility: {m.matchScore}%
-                        </p>
-                      </div>
+              <Card key={m.id} className="border-[#E5E5E5] shadow-sm">
+                <CardContent className="flex flex-col items-center text-center space-y-5 p-6 sm:p-8">
+                  <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#FECACA] bg-[#FEF2F2] text-[#DC2626]">
+                    <Building2 className="h-7 w-7" />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Badge tone={isDealConfirmed ? 'success' : isClosed ? 'neutral' : 'success'}>
+                      {isDealConfirmed
+                        ? 'Deal Confirmed by Both'
+                        : m.status === 'EXPIRED'
+                          ? 'Expired · Moved to Next Match'
+                          : isClosed
+                            ? 'Closed · Not a Fit'
+                            : 'System Matched'}
+                    </Badge>
+                    <Badge tone="neutral">Score {m.matchScore}%</Badge>
+                    <Badge tone="neutral">
+                      {isMyInventory ? 'Your Sell Mandate' : 'Your Buyer Brief'}
+                    </Badge>
+                  </div>
+
+                  {!isClosed && partnerInterestedAt && !myInterestedAt ? (
+                    <Badge tone="warning">
+                      <Clock className="mr-1 h-3 w-3" />
+                      Partner Interested · Respond by{' '}
+                      {interestExpiresAt ? new Date(interestExpiresAt).toLocaleDateString() : '2 business days'}
+                    </Badge>
+                  ) : null}
+                  {!isClosed && myInterestedAt && !partnerInterestedAt ? (
+                    <Badge tone="warning">
+                      <Clock className="mr-1 h-3 w-3" />
+                      You Marked Interested · Partner due by{' '}
+                      {interestExpiresAt ? new Date(interestExpiresAt).toLocaleDateString() : '2 business days'}
+                    </Badge>
+                  ) : null}
+
+                  <div className="space-y-1.5">
+                    <h2 className="text-lg font-bold tracking-tight text-[#101010]">
+                      {isMyInventory ? m.inventory.title : m.requirement.title}
+                    </h2>
+                    <p className="text-xs text-[#525252]">
+                      Market Area: <span className="font-semibold text-[#101010]">{m.inventory.approxAreaLabel}</span> · Compatibility:{' '}
+                      <span className="font-semibold text-[#101010]">{m.matchScore}%</span>
+                    </p>
+                  </div>
+
+                  {m.matchReasons.length > 0 ? (
+                    <div className="flex flex-wrap justify-center gap-1.5">
+                      {m.matchReasons.map((reason) => (
+                        <Badge key={reason} tone="neutral">
+                          {reason}
+                        </Badge>
+                      ))}
                     </div>
+                  ) : null}
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      {!isClosed && m.awaitingMyResponse && m.status === 'REQUESTED' ? (
-                        <>
-                          <Button
-                            size="sm"
-                            disabled={respondMutation.isPending}
-                            onClick={() => respondMutation.mutate({ matchId: m.id, decision: 'ACCEPT' })}
-                          >
-                            <Check className="mr-1 h-3.5 w-3.5" /> Accept
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={respondMutation.isPending}
-                            onClick={() => respondMutation.mutate({ matchId: m.id, decision: 'DECLINE' })}
-                          >
-                            <X className="mr-1 h-3.5 w-3.5" /> Decline
-                          </Button>
-                        </>
-                      ) : null}
-
-                      {!isClosed && !myInterestedAt && m.status === 'STAGE2_ACCEPTED' ? (
+                  <div className="w-full space-y-2.5 border-t border-[#E6E6E6] pt-5">
+                    {!isClosed && m.awaitingMyResponse && m.status === 'REQUESTED' ? (
+                      <div className="grid grid-cols-2 gap-2">
                         <Button
                           size="sm"
-                          variant="primary"
-                          disabled={interestedMutation.isPending}
-                          onClick={() => interestedMutation.mutate(m.id)}
+                          className="w-full"
+                          disabled={respondMutation.isPending}
+                          onClick={() => respondMutation.mutate({ matchId: m.id, decision: 'ACCEPT' })}
                         >
-                          <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Interested — Confirm Deal
+                          <Check className="mr-1 h-3.5 w-3.5" /> Accept
                         </Button>
-                      ) : null}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="w-full"
+                          disabled={respondMutation.isPending}
+                          onClick={() => respondMutation.mutate({ matchId: m.id, decision: 'DECLINE' })}
+                        >
+                          <X className="mr-1 h-3.5 w-3.5" /> Decline
+                        </Button>
+                      </div>
+                    ) : null}
 
+                    {!isClosed && !myInterestedAt && m.status === 'STAGE2_ACCEPTED' ? (
+                      <Button
+                        size="md"
+                        variant="primary"
+                        className="w-full"
+                        disabled={interestedMutation.isPending}
+                        onClick={() => interestedMutation.mutate(m.id)}
+                      >
+                        <CheckCircle2 className="mr-1.5 h-4 w-4" /> Interested — Confirm Deal
+                      </Button>
+                    ) : null}
+
+                    <div className={`grid gap-2 ${!isClosed ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
                       {conversationId ? (
                         <Link
                           href={`/workspace/messages?conversationId=${conversationId}`}
-                          className={buttonVariants({ size: 'sm', variant: !isClosed && !myInterestedAt ? 'outline' : 'primary' })}
+                          className={buttonVariants({
+                            size: 'sm',
+                            variant: !isClosed && !myInterestedAt ? 'outline' : 'primary',
+                            className: 'w-full',
+                          })}
                         >
                           <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Open Messages
                         </Link>
                       ) : (
                         <Link
                           href="/workspace/messages"
-                          className={buttonVariants({ size: 'sm', variant: !isClosed && !myInterestedAt ? 'outline' : 'primary' })}
+                          className={buttonVariants({
+                            size: 'sm',
+                            variant: !isClosed && !myInterestedAt ? 'outline' : 'primary',
+                            className: 'w-full',
+                          })}
                         >
                           <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Messages
                         </Link>
@@ -297,6 +320,7 @@ export default function BusinessMatchesPage() {
                         <Button
                           size="sm"
                           variant="outline"
+                          className="w-full"
                           disabled={notAFitMutation.isPending}
                           onClick={() => notAFitMutation.mutate(m.id)}
                         >
@@ -305,16 +329,6 @@ export default function BusinessMatchesPage() {
                       ) : null}
                     </div>
                   </div>
-
-                  {m.matchReasons.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {m.matchReasons.map((reason) => (
-                        <Badge key={reason} tone="neutral">
-                          {reason}
-                        </Badge>
-                      ))}
-                    </div>
-                  ) : null}
                 </CardContent>
               </Card>
             );
