@@ -11,7 +11,6 @@ import {
   Handshake,
   MessageSquare,
   ShieldAlert,
-  Users,
 } from 'lucide-react';
 import {
   Badge,
@@ -259,12 +258,7 @@ export default function BusinessOverviewPage() {
                     <Badge tone="red">Locked (Policy)</Badge>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <Link href="/workspace/directory">
-                    <Button variant="outline" size="sm" className="w-full">
-                      <Users className="h-3.5 w-3.5" /> Directory
-                    </Button>
-                  </Link>
+                <div className="pt-1">
                   <Link href="/workspace/messages">
                     <Button variant="outline" size="sm" className="w-full">
                       <MessageSquare className="h-3.5 w-3.5" /> Messages
