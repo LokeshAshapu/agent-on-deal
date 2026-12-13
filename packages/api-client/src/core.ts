@@ -877,6 +877,11 @@ export function createCoreApi(client: CoreApiTransport) {
           matchId: string;
           bothInterested: boolean;
         }>(`/core/collaborations/matches/${matchId}/interested`, {}),
+      completeDeal: (matchId: string) =>
+        client.post<{
+          completed: boolean;
+          matchId: string;
+        }>(`/core/collaborations/matches/${matchId}/complete`, {}),
     },
     disclosure: {
       getPolicy: () => client.get<DisclosurePolicyStatus>('/core/disclosure/policy'),

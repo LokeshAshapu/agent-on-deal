@@ -643,6 +643,21 @@ export class CollaborationsService implements OnModuleInit, OnModuleDestroy {
         },
       });
 
+      await tx.propertyInventory.updateMany({
+        where: { id: match.inventoryId, deletedAt: null },
+        data: {
+          status: CoreInventoryStatus.OPEN_FOR_MATCHING,
+          isAvailableForMatching: true,
+        },
+      });
+
+      await tx.coreRequirement.updateMany({
+        where: { id: match.requirementId, deletedAt: null },
+        data: {
+          status: CoreRequirementStatus.OPEN_FOR_MATCHING,
+        },
+      });
+
       const collab = await tx.coreCollaboration.findUnique({
         where: { matchId: match.id },
         select: { id: true },
@@ -768,22 +783,7 @@ export class CollaborationsService implements OnModuleInit, OnModuleDestroy {
         await tx.coreCollaboration.update({
           where: { id: collab.id },
           data: {
-            status: CoreCollaborationStatus.CLOSED,
             stage3LockedReason: JSON.stringify(state),
-          },
-        });
-        await tx.propertyInventory.update({
-          where: { id: match.inventoryId },
-          data: {
-            status: CoreInventoryStatus.SOLD,
-            isAvailableForMatching: false,
-            statusChangedAt: now,
-          },
-        });
-        await tx.coreRequirement.update({
-          where: { id: match.requirementId },
-          data: {
-            status: CoreRequirementStatus.FULFILLED,
           },
         });
         if (convId) {
@@ -791,7 +791,7 @@ export class CollaborationsService implements OnModuleInit, OnModuleDestroy {
             data: {
               conversationId: convId,
               senderUserId: userId,
-              body: '[Deal Confirmed by Both Agents] Both agents confirmed interest! This deal is now locked and both the sell mandate and buyer requirement have been closed from further matching.',
+              body: '[Both Agents Interested] Both agents confirmed interest! Discuss and finalize your deal here. Once finalized, click "Deal Completed", or if the deal does not work out, click "Not a Fit — Find Next Match" to get paired with the next compatible agent.',
             },
           });
         }
@@ -800,29 +800,29 @@ export class CollaborationsService implements OnModuleInit, OnModuleDestroy {
       await Promise.all([
         this.notifications.notifyUser({
           userId: match.inventoryAgentUserId,
-          title: 'Deal Confirmed by Both Agents',
-          body: `You and ${match.requirementAgent.fullName} both confirmed interest in ${match.inventory.approxAreaLabel}. Deal locked!`,
+          title: 'Both Agents Interested — Ready to Discuss & Finalize',
+          body: `You and ${match.requirementAgent.fullName} both confirmed interest in ${match.inventory.approxAreaLabel}. Open Messages to finalize or move to next match if it does not work.`,
           category: 'CORE_DEAL_CONFIRMED',
-          actionUrl: '/matches',
+          actionUrl: convId ? `/messages?conversationId=${convId}` : '/matches',
         }),
         this.notifications.notifyUser({
           userId: match.requirementAgentUserId,
-          title: 'Deal Confirmed by Both Agents',
-          body: `You and ${match.inventoryAgent.fullName} both confirmed interest in ${match.inventory.approxAreaLabel}. Deal locked!`,
+          title: 'Both Agents Interested — Ready to Discuss & Finalize',
+          body: `You and ${match.inventoryAgent.fullName} both confirmed interest in ${match.inventory.approxAreaLabel}. Open Messages to finalize or move to next match if it does not work.`,
           category: 'CORE_DEAL_CONFIRMED',
-          actionUrl: '/matches',
+          actionUrl: convId ? `/messages?conversationId=${convId}` : '/matches',
         }),
         this.notifications.sendMatchEmail({
           userId: match.inventoryAgentUserId,
           toEmail: match.inventoryAgent.email,
-          subject: 'Agent On Deal: Mutual Interest Confirmed — Deal Locked!',
-          text: `Hi ${match.inventoryAgent.fullName},\n\nBoth you and ${match.requirementAgent.fullName} confirmed interest in the matched deal (${match.inventory.approxAreaLabel}). Your mandate has been marked as closed.`,
+          subject: 'Agent On Deal: Both Agents Interested — Open Messages to Finalize',
+          text: `Hi ${match.inventoryAgent.fullName},\n\nBoth you and ${match.requirementAgent.fullName} confirmed interest in the matched deal (${match.inventory.approxAreaLabel}). Open Messages to finalize the deal, or click "Not a Fit — Find Next Match" if it does not work out.`,
         }),
         this.notifications.sendMatchEmail({
           userId: match.requirementAgentUserId,
           toEmail: match.requirementAgent.email,
-          subject: 'Agent On Deal: Mutual Interest Confirmed — Deal Locked!',
-          text: `Hi ${match.requirementAgent.fullName},\n\nBoth you and ${match.inventoryAgent.fullName} confirmed interest in the matched deal (${match.inventory.approxAreaLabel}). Your buyer requirement has been marked as fulfilled.`,
+          subject: 'Agent On Deal: Both Agents Interested — Open Messages to Finalize',
+          text: `Hi ${match.requirementAgent.fullName},\n\nBoth you and ${match.inventoryAgent.fullName} confirmed interest in the matched deal (${match.inventory.approxAreaLabel}). Open Messages to finalize the deal, or click "Not a Fit — Find Next Match" if it does not work out.`,
         }),
       ]);
     } else {
@@ -883,6 +883,90 @@ export class CollaborationsService implements OnModuleInit, OnModuleDestroy {
       interestState: state,
     };
   }
+
+  async completeDeal(userId: string, matchId: string) {
+    const match = await this.prisma.coreMatch.findUnique({
+      where: { id: matchId },
+      include: {
+        inventory: { select: { id: true, approxAreaLabel: true } },
+      },
+    });
+    if (!match) {
+      throw new NotFoundException('Match not found');
+    }
+    if (userId !== match.inventoryAgentUserId && userId !== match.requirementAgentUserId) {
+      throw new ForbiddenException('You are not a participant in this match.');
+    }
+
+    const collab = await this.prisma.coreCollaboration.findUnique({
+      where: { matchId: match.id },
+      include: { conversations: { select: { id: true }, take: 1 } },
+    });
+    if (!collab) {
+      throw new NotFoundException('Collaboration not found');
+    }
+
+    const now = new Date();
+    const state = parseInterestState(collab.stage3LockedReason);
+    state.dealConfirmedAt = state.dealConfirmedAt ?? now.toISOString();
+    state.interestExpiresAt = null;
+    const convId = collab.conversations[0]?.id ?? null;
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.coreCollaboration.update({
+        where: { id: collab.id },
+        data: {
+          status: CoreCollaborationStatus.CLOSED,
+          stage3LockedReason: JSON.stringify(state),
+        },
+      });
+      await tx.propertyInventory.update({
+        where: { id: match.inventoryId },
+        data: {
+          status: CoreInventoryStatus.SOLD,
+          isAvailableForMatching: false,
+          statusChangedAt: now,
+        },
+      });
+      await tx.coreRequirement.update({
+        where: { id: match.requirementId },
+        data: {
+          status: CoreRequirementStatus.FULFILLED,
+        },
+      });
+      if (convId) {
+        await tx.coreMessage.create({
+          data: {
+            conversationId: convId,
+            senderUserId: userId,
+            body: '[Deal Completed & Fulfilled] Deal marked as completed! The sell mandate and buyer requirement are now closed from further matching.',
+          },
+        });
+      }
+    });
+
+    const counterpartUserId =
+      userId === match.inventoryAgentUserId
+        ? match.requirementAgentUserId
+        : match.inventoryAgentUserId;
+
+    await this.notifications.notifyUser({
+      userId: counterpartUserId,
+      title: 'Deal Marked Completed & Fulfilled',
+      body: `Your matched deal in ${match.inventory.approxAreaLabel} has been marked completed and fulfilled.`,
+      category: 'CORE_DEAL_COMPLETED',
+      actionUrl: '/matches',
+    });
+
+    try {
+      this.realtime.emitToUser(userId, 'core:match:updated', { matchId: match.id });
+      this.realtime.emitToUser(counterpartUserId, 'core:match:updated', { matchId: match.id });
+    } catch {
+      // Best-effort realtime notification
+    }
+
+    return { completed: true, matchId: match.id };
+  }
 }
 
 @ApiTags('core-collaborations')
@@ -931,6 +1015,14 @@ export class CollaborationsController {
     @Param('matchId', ParseUUIDPipe) matchId: string,
   ) {
     return this.collaborations.markInterested(user.userId, matchId);
+  }
+
+  @Post('matches/:matchId/complete')
+  completeDeal(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+  ) {
+    return this.collaborations.completeDeal(user.userId, matchId);
   }
 }
 

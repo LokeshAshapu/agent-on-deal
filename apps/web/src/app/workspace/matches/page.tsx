@@ -80,8 +80,8 @@ export default function BusinessMatchesPage() {
       setErrorMessage(null);
       setStatusMessage(
         res.bothInterested
-          ? 'Both agents confirmed interest! Deal locked and mandate/requirement closed from further matching.'
-          : 'Interest recorded! Partner has 2 business days to confirm Interested, or the system will automatically move this match to another agent.',
+          ? 'Both agents confirmed interest! Open Messages to discuss and finalize, or click "Deal Not Set — Find Next Match" if it does not work.'
+          : 'Interest recorded! Open Messages is now unlocked. Partner has 2 business days to confirm Interested, or the system will automatically move this match to another agent.',
       );
       void queryClient.invalidateQueries({ queryKey: ['core-collaborations-mine'] });
       void queryClient.invalidateQueries({ queryKey: ['core-messaging-conversations'] });
@@ -94,6 +94,25 @@ export default function BusinessMatchesPage() {
     },
   });
 
+  const completeMutation = useMutation({
+    mutationFn: async (matchId: string) =>
+      (await businessApi.core.collaborations.completeDeal(matchId)).data,
+    onSuccess: () => {
+      setErrorMessage(null);
+      setStatusMessage(
+        'Deal marked as completed & fulfilled! Mandate and requirement are now closed from further matching.',
+      );
+      void queryClient.invalidateQueries({ queryKey: ['core-collaborations-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-messaging-conversations'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-agent-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-inventory-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-requirements-mine'] });
+    },
+    onError: (err) => {
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to complete deal');
+    },
+  });
+
   const matchRows = collaborationsQuery.data?.matches ?? [];
   const activeMatches = React.useMemo(
     () =>
@@ -102,8 +121,7 @@ export default function BusinessMatchesPage() {
           m.status !== 'DECLINED' &&
           m.status !== 'EXPIRED' &&
           m.collaboration?.status !== 'CANCELLED' &&
-          m.collaboration?.status !== 'CLOSED' &&
-          !m.interestState?.dealConfirmedAt,
+          m.collaboration?.status !== 'CLOSED',
       ),
     [matchRows],
   );
@@ -184,10 +202,10 @@ export default function BusinessMatchesPage() {
           {visibleMatches.map((m) => {
             const collabRecord = m.collaboration ? collabByMatchId.get(m.id) : undefined;
             const conversationId = collabRecord?.conversations?.[0]?.id ?? null;
-            const isDealConfirmed =
-              Boolean(m.interestState?.dealConfirmedAt) || m.collaboration?.status === 'CLOSED';
+            const bothInterested = Boolean(m.interestState?.dealConfirmedAt);
+            const isDealCompleted = m.collaboration?.status === 'CLOSED';
             const isClosed =
-              isDealConfirmed ||
+              isDealCompleted ||
               m.status === 'DECLINED' ||
               m.status === 'EXPIRED' ||
               m.collaboration?.status === 'CANCELLED';
@@ -206,14 +224,16 @@ export default function BusinessMatchesPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-center gap-2">
-                    <Badge tone={isDealConfirmed ? 'success' : isClosed ? 'neutral' : 'success'}>
-                      {isDealConfirmed
-                        ? 'Deal Confirmed by Both'
-                        : m.status === 'EXPIRED'
-                          ? 'Expired · Moved to Next Match'
-                          : isClosed
-                            ? 'Closed · Not a Fit'
-                            : 'System Matched'}
+                    <Badge tone={isDealCompleted ? 'success' : isClosed ? 'neutral' : 'success'}>
+                      {isDealCompleted
+                        ? 'Deal Completed'
+                        : bothInterested
+                          ? 'Both Interested · Discuss & Finalize'
+                          : m.status === 'EXPIRED'
+                            ? 'Expired · Moved to Next Match'
+                            : isClosed
+                              ? 'Closed · Not a Fit'
+                              : 'System Matched'}
                     </Badge>
                     <Badge tone="neutral">Score {m.matchScore}%</Badge>
                     <Badge tone="neutral">
@@ -291,30 +311,48 @@ export default function BusinessMatchesPage() {
                       </Button>
                     ) : null}
 
-                    <div className={`grid gap-2 ${!isClosed ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
-                      {conversationId ? (
-                        <Link
-                          href={`/workspace/messages?conversationId=${conversationId}`}
-                          className={buttonVariants({
-                            size: 'sm',
-                            variant: !isClosed && !myInterestedAt ? 'outline' : 'primary',
-                            className: 'w-full',
-                          })}
-                        >
-                          <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Open Messages
-                        </Link>
-                      ) : (
-                        <Link
-                          href="/workspace/messages"
-                          className={buttonVariants({
-                            size: 'sm',
-                            variant: !isClosed && !myInterestedAt ? 'outline' : 'primary',
-                            className: 'w-full',
-                          })}
-                        >
-                          <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Messages
-                        </Link>
-                      )}
+                    {!isClosed && bothInterested ? (
+                      <Button
+                        size="md"
+                        variant="primary"
+                        className="w-full"
+                        disabled={completeMutation.isPending}
+                        onClick={() => completeMutation.mutate(m.id)}
+                      >
+                        <CheckCircle2 className="mr-1.5 h-4 w-4" /> Mark Deal Completed &amp; Fulfilled
+                      </Button>
+                    ) : null}
+
+                    <div
+                      className={`grid gap-2 ${
+                        !isClosed && myInterestedAt ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
+                      }`}
+                    >
+                      {myInterestedAt ? (
+                        conversationId ? (
+                          <Link
+                            href={`/workspace/messages?conversationId=${conversationId}`}
+                            className={buttonVariants({
+                              size: 'sm',
+                              variant: bothInterested ? 'outline' : 'primary',
+                              className: 'w-full',
+                            })}
+                          >
+                            <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Open Messages
+                          </Link>
+                        ) : (
+                          <Link
+                            href="/workspace/messages"
+                            className={buttonVariants({
+                              size: 'sm',
+                              variant: bothInterested ? 'outline' : 'primary',
+                              className: 'w-full',
+                            })}
+                          >
+                            <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Messages
+                          </Link>
+                        )
+                      ) : null}
 
                       {!isClosed ? (
                         <Button
@@ -322,9 +360,12 @@ export default function BusinessMatchesPage() {
                           variant="outline"
                           className="w-full"
                           disabled={notAFitMutation.isPending}
-                          onClick={() => notAFitMutation.mutate(m.id)}
+                          onClick={() =>
+                            notAFitMutation.mutate(m.id)
+                          }
                         >
-                          <RefreshCw className="mr-1.5 h-3.5 w-3.5" /> Not a Fit — Find Next Match
+                          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />{' '}
+                          {myInterestedAt ? 'Deal Not Set — Find Next Match' : 'Not a Fit — Find Next Match'}
                         </Button>
                       ) : null}
                     </div>
