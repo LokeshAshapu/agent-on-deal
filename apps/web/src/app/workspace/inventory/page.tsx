@@ -429,10 +429,31 @@ export default function BusinessInventoryPage() {
       ) : null}
 
       {formOpen ? (
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle>{editingId ? 'Edit Clean Core Inventory' : 'Create Clean Core Inventory'}</CardTitle>
-          </CardHeader>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#101010]/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inventory-form-modal-title"
+        >
+          <Card className="max-h-[90vh] w-full max-w-4xl overflow-y-auto bg-white shadow-2xl">
+            <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4">
+              <CardTitle id="inventory-form-modal-title">
+                {editingId ? 'Edit Clean Core Inventory' : 'Create Clean Core Inventory'}
+              </CardTitle>
+              <button
+                type="button"
+                aria-label="Close inventory form"
+                onClick={() => {
+                  setFormOpen(false);
+                  setEditingId(null);
+                  setPendingMediaFiles([]);
+                  setPendingDocFiles([]);
+                }}
+                className="rounded-lg p-1.5 text-[#525252] hover:bg-[#F5F5F5]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </CardHeader>
           <CardContent>
             <form
               onSubmit={(e) => {
@@ -913,8 +934,9 @@ export default function BusinessInventoryPage() {
               </Button>
             </div>
             </form>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        </div>
       ) : null}
 
       {inventoryQuery.isLoading ? (
