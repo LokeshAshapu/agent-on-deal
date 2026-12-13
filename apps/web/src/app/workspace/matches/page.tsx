@@ -95,6 +95,20 @@ export default function BusinessMatchesPage() {
   });
 
   const matchRows = collaborationsQuery.data?.matches ?? [];
+  const activeMatches = React.useMemo(
+    () =>
+      matchRows.filter(
+        (m) =>
+          m.status !== 'DECLINED' &&
+          m.status !== 'EXPIRED' &&
+          m.collaboration?.status !== 'CANCELLED' &&
+          m.collaboration?.status !== 'CLOSED' &&
+          !m.interestState?.dealConfirmedAt,
+      ),
+    [matchRows],
+  );
+  const currentMatch = activeMatches[0] ?? null;
+  const visibleMatches = currentMatch ? [currentMatch] : [];
   const collabs = collaborationsQuery.data?.collaborations ?? [];
   const collabByMatchId = React.useMemo(() => {
     const map = new Map<string, (typeof collabs)[number]>();
@@ -144,10 +158,10 @@ export default function BusinessMatchesPage() {
           <Skeleton className="h-36 w-full" />
           <Skeleton className="h-36 w-full" />
         </div>
-      ) : matchRows.length === 0 ? (
+      ) : visibleMatches.length === 0 ? (
         <EmptyState
           icon={<GitCompare className="h-8 w-8 text-[#991B1B]" />}
-          title="No System Matches Yet"
+          title="No Active System Matches"
           description="Add a Sell Inventory mandate or Buyer Requirement. As soon as another agent posts a compatible counterpart, the system will automatically match you, send an email/notification, and open a message thread."
           action={
             <div className="flex flex-wrap justify-center gap-2">
@@ -162,7 +176,12 @@ export default function BusinessMatchesPage() {
         />
       ) : (
         <div className="space-y-4">
-          {matchRows.map((m) => {
+          {activeMatches.length > 1 ? (
+            <p className="text-xs font-medium text-[#525252]">
+              Showing <strong>1 of {activeMatches.length}</strong> active matches — respond to proceed to the next match.
+            </p>
+          ) : null}
+          {visibleMatches.map((m) => {
             const collabRecord = m.collaboration ? collabByMatchId.get(m.id) : undefined;
             const conversationId = collabRecord?.conversations?.[0]?.id ?? null;
             const isDealConfirmed =
