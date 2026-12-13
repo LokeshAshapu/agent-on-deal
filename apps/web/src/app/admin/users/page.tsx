@@ -94,10 +94,7 @@ export default function AdminUsersPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
-            Super Admin / Role Governance
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-[#101010]">
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#101010]">
             Users &amp; Role Management
           </h1>
           <p className="mt-1 text-xs text-[#525252]">

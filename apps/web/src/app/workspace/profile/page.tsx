@@ -247,10 +247,7 @@ export default function BusinessProfilePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
-            Workspace / Unified Agent Identity
-          </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">My Profile & Verification</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-[#101010]">My Profile & Verification</h1>
           <p className="mt-1 text-xs text-[#525252]">
             Authoritative Clean Core credentials used across both Seller Inventory and Buyer Requirement matching.
           </p>

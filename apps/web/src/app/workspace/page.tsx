@@ -45,10 +45,7 @@ export default function BusinessOverviewPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
-            Workspace / Command Center
-          </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Agent Command Center</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-[#101010]">Agent Command Center</h1>
           <p className="mt-1 text-xs text-[#525252]">
             Agent-to-Agent Workspace · Manage your Sell Inventory mandates and Buyer Requirements from one
             unified account

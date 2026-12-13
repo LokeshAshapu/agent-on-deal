@@ -250,10 +250,7 @@ export default function BusinessRequirementsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
-            Workspace / Buyer Hat · Clean Core
-          </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Buyer Requirements & Demand Briefs</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-[#101010]">Buyer Requirements & Demand Briefs</h1>
           <p className="mt-1 text-xs text-[#525252]">
             Submit verified buyer search criteria from the same unified agent account. End-buyer client PII stays
             strictly isolated from matching partner agents.

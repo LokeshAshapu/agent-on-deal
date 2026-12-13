@@ -78,10 +78,7 @@ export default function BusinessPartnerDirectoryPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
-          Workspace / Authenticated B2B Network
-        </p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">Partner Agent Directory</h1>
+        <h1 className="text-3xl font-bold tracking-tight text-[#101010]">Partner Agent Directory</h1>
         <p className="mt-1 text-xs text-[#525252]">
           Search verified partner agents by state, city, or name and start direct B2B messaging immediately. Agent
           inventories and buyer requirements remain private and are matched internally by the system.

@@ -52,10 +52,7 @@ export default function AdminSecurityAuditPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-[#525252]">
-          Administration / Disclosure Governance &amp; Security
-        </p>
-        <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">
+        <h1 className="text-3xl font-bold tracking-tight text-[#101010]">
           Confidential Policy &amp; Disclosure Audit Logs
         </h1>
         <p className="mt-1 text-xs text-[#525252]">

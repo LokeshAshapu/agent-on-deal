@@ -138,10 +138,7 @@ export default function BusinessMatchesPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#DC2626]">
-            Workspace / Internal Auto-Matching
-          </p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-[#101010]">System Agent Matches</h1>
+          <h1 className="text-3xl font-bold tracking-tight text-[#101010]">System Agent Matches</h1>
           <p className="mt-1 text-xs text-[#525252]">
             Inventories and buyer briefs stay private. When your Sell Inventory or Buyer Requirement matches another
             agent&apos;s entry, the system pairs you automatically, opens a chat in Messages, and emails both agents.
