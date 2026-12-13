@@ -8,9 +8,11 @@ import {
   CmsPublishStatus,
   ConstructionStatus,
   CoreAgentApprovalStatus,
+  CoreCollaborationStatus,
   CoreInventoryStatus,
   CoreMatchStatus,
   CoreRequirementStatus,
+  DisclosureStage,
   FacingDirection,
   FurnishingStatus,
   LeadPriority,
@@ -2146,9 +2148,25 @@ async function main() {
       maxAreaSqFt: 10000,
       buyerName: 'Karthik Subramanian (VP Ops)',
     },
+    {
+      agentUserId: partnerNcr.id,
+      citySlug: 'mumbai',
+      title: 'Relocating Executive Seeking 4 BHK Sea-View Residence in Bandra West',
+      summary: 'High-floor 4 BHK residence near Carter Road / Pali Hill with 2+ covered parking.',
+      category: PropertyCategory.RESIDENTIAL,
+      propertyType: PropertyTypeCode.FLAT,
+      purpose: ListingPurpose.BUY,
+      budgetMin: 80000000,
+      budgetMax: 105000000,
+      minBedrooms: 4,
+      minAreaSqFt: 2600,
+      maxAreaSqFt: 3800,
+      buyerName: 'Siddharth Kapoor',
+    },
   ];
 
   let mumbaiReqId: string | null = null;
+  let gurugramReqId: string | null = null;
   for (const reqSpec of demoMatchingRequirements) {
     const loc = seededLocationsByCitySlug.get(reqSpec.citySlug);
     if (!loc) continue;
@@ -2162,7 +2180,8 @@ async function main() {
     });
 
     if (existingReq) {
-      if (reqSpec.citySlug === 'mumbai') mumbaiReqId = existingReq.id;
+      if (reqSpec.citySlug === 'mumbai' && !mumbaiReqId) mumbaiReqId = existingReq.id;
+      if (reqSpec.citySlug === 'gurugram' && !gurugramReqId) gurugramReqId = existingReq.id;
       continue;
     }
 
@@ -2197,39 +2216,146 @@ async function main() {
       select: { id: true },
     });
 
-    if (reqSpec.citySlug === 'mumbai') {
+    if (reqSpec.citySlug === 'mumbai' && !mumbaiReqId) {
       mumbaiReqId = createdReq.id;
+    }
+    if (reqSpec.citySlug === 'gurugram' && !gurugramReqId) {
+      gurugramReqId = createdReq.id;
     }
   }
 
-  // Create 1 incoming match request for agent@agentondeal.local so Matches tab shows an immediate actionable match
-  if (mumbaiReqId) {
-    const mumbaiInv = await prisma.propertyInventory.findUnique({
-      where: { slug: 'demo-inv-mum-bandra-sea-view' },
+  // Create active System Auto-Matches with Collaborations & Messages for agent@agentondeal.local
+  const seedAutoMatchPairs = [
+    {
+      invSlug: 'demo-inv-mum-bandra-sea-view',
+      reqId: mumbaiReqId,
+      reqAgentId: partnerMumbai.id,
+      score: 94,
+      reasons: [
+        'Exact city & Bandra West locality match',
+        'Budget band overlaps asking price (₹9.2 Cr)',
+        '4 BHK configuration & BUY purpose aligned',
+      ],
+      partnerInterested: true,
+      introMessage:
+        '[System Auto-Match · 94% Compatibility] Our internal matching engine paired a Seller Mandate (Bandra West, Mumbai, FLAT) with a Buyer Requirement (FLAT). Please discuss deal fit directly here.',
+      partnerInterestedMessage:
+        '[Interest Confirmed] Ananya Deshmukh marked Interested in this deal! Confirm Interested within 2 business days, otherwise the system will automatically move both agents to the next match.',
+    },
+    {
+      invSlug: 'demo-inv-ggn-golf-course-villa',
+      reqId: gurugramReqId,
+      reqAgentId: partnerNcr.id,
+      score: 91,
+      reasons: [
+        'Exact city & Golf Course Road locality match',
+        'Budget band overlaps asking price (₹5.4 Cr)',
+        '4 BHK configuration & BUY purpose aligned',
+      ],
+      partnerInterested: false,
+      introMessage:
+        '[System Auto-Match · 91% Compatibility] Our internal matching engine paired a Seller Mandate (Golf Course Road, Gurugram, INDEPENDENT_HOUSE) with a Buyer Requirement (INDEPENDENT_HOUSE). Please discuss deal fit directly here.',
+      partnerInterestedMessage: null,
+    },
+  ];
+
+  for (const pair of seedAutoMatchPairs) {
+    if (!pair.reqId) continue;
+    const inv = await prisma.propertyInventory.findUnique({
+      where: { slug: pair.invSlug },
       select: { id: true },
     });
-    if (mumbaiInv) {
-      const existingMatch = await prisma.coreMatch.findFirst({
-        where: { inventoryId: mumbaiInv.id, requirementId: mumbaiReqId },
-        select: { id: true },
+    if (!inv) continue;
+
+    let match = await prisma.coreMatch.findFirst({
+      where: { inventoryId: inv.id, requirementId: pair.reqId },
+    });
+
+    const twoBusinessDaysLater = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    if (!match) {
+      match = await prisma.coreMatch.create({
+        data: {
+          inventoryId: inv.id,
+          requirementId: pair.reqId,
+          inventoryAgentUserId: independentAgent.id,
+          requirementAgentUserId: pair.reqAgentId,
+          matchScore: pair.score,
+          matchReasonsJson: pair.reasons,
+          status: CoreMatchStatus.STAGE2_ACCEPTED,
+          currentDisclosureStage: DisclosureStage.STAGE_2_MATCHED,
+          requestedByUserId: pair.reqAgentId,
+          requestedAt: new Date(),
+          acceptedAt: new Date(),
+          expiresAt: twoBusinessDaysLater,
+        },
       });
-      if (!existingMatch) {
-        await prisma.coreMatch.create({
+    } else if (match.status === CoreMatchStatus.REQUESTED) {
+      match = await prisma.coreMatch.update({
+        where: { id: match.id },
+        data: {
+          status: CoreMatchStatus.STAGE2_ACCEPTED,
+          currentDisclosureStage: DisclosureStage.STAGE_2_MATCHED,
+          acceptedAt: new Date(),
+          expiresAt: twoBusinessDaysLater,
+        },
+      });
+    }
+
+    const interestPayload = pair.partnerInterested
+      ? JSON.stringify({
+          invInterestedAt: null,
+          reqInterestedAt: new Date().toISOString(),
+          interestExpiresAt: twoBusinessDaysLater.toISOString(),
+          dealConfirmedAt: null,
+        })
+      : 'AGENT_COMMUNICATION_ONLY';
+
+    let collab = await prisma.coreCollaboration.findUnique({
+      where: { matchId: match.id },
+    });
+    if (!collab) {
+      collab = await prisma.coreCollaboration.create({
+        data: {
+          matchId: match.id,
+          inventoryAgentUserId: independentAgent.id,
+          requirementAgentUserId: pair.reqAgentId,
+          status: CoreCollaborationStatus.ACTIVE,
+          currentDisclosureStage: DisclosureStage.STAGE_2_MATCHED,
+          stage3LockedReason: interestPayload,
+        },
+      });
+    } else if (pair.partnerInterested && collab.stage3LockedReason === 'LOCKED_PENDING_APPROVED_CONFIRMATION_POLICY') {
+      collab = await prisma.coreCollaboration.update({
+        where: { id: collab.id },
+        data: { stage3LockedReason: interestPayload },
+      });
+    }
+
+    let conv = await prisma.coreConversation.findFirst({
+      where: { collaborationId: collab.id },
+    });
+    if (!conv) {
+      conv = await prisma.coreConversation.create({
+        data: {
+          collaborationId: collab.id,
+          participantOneUserId: independentAgent.id,
+          participantTwoUserId: pair.reqAgentId,
+          lastMessageAt: new Date(),
+        },
+      });
+      await prisma.coreMessage.create({
+        data: {
+          conversationId: conv.id,
+          senderUserId: pair.reqAgentId,
+          body: pair.introMessage,
+        },
+      });
+      if (pair.partnerInterestedMessage) {
+        await prisma.coreMessage.create({
           data: {
-            inventoryId: mumbaiInv.id,
-            requirementId: mumbaiReqId,
-            inventoryAgentUserId: independentAgent.id,
-            requirementAgentUserId: partnerMumbai.id,
-            matchScore: 94,
-            matchReasonsJson: [
-              'Exact city & Bandra West locality match',
-              'Budget band overlaps asking price (₹9.2 Cr)',
-              '4 BHK configuration & BUY purpose aligned',
-            ],
-            status: CoreMatchStatus.REQUESTED,
-            requestedByUserId: partnerMumbai.id,
-            requestedAt: new Date(),
-            expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000),
+            conversationId: conv.id,
+            senderUserId: pair.reqAgentId,
+            body: pair.partnerInterestedMessage,
           },
         });
       }
