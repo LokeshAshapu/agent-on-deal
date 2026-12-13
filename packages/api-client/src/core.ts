@@ -492,6 +492,12 @@ export interface CoreCollaborationsResponse {
     expiresAt?: string | null;
     expiredAt?: string | null;
     cancelledAt?: string | null;
+    interestState?: {
+      myInterestedAt: string | null;
+      partnerInterestedAt: string | null;
+      interestExpiresAt: string | null;
+      dealConfirmedAt: string | null;
+    };
     collaboration: {
       id: string;
       status: CoreCollaborationStatus;
@@ -866,6 +872,11 @@ export function createCoreApi(client: CoreApiTransport) {
           newInventoryMatchCreated: boolean;
           newRequirementMatchCreated: boolean;
         }>(`/core/collaborations/matches/${matchId}/not-a-fit`, body ?? {}),
+      markInterested: (matchId: string) =>
+        client.post<{
+          matchId: string;
+          bothInterested: boolean;
+        }>(`/core/collaborations/matches/${matchId}/interested`, {}),
     },
     disclosure: {
       getPolicy: () => client.get<DisclosurePolicyStatus>('/core/disclosure/policy'),

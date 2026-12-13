@@ -38,6 +38,7 @@ import {
 } from '../../common/decorators/auth.decorators';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { CoreMatchingModule, CoreMatchingService } from '../core-matching/core-matching.module';
 import { DisclosureModule, DisclosureService } from '../disclosure/disclosure.module';
 import { IntegrationsModule, IntegrationsService } from '../integrations/integrations.module';
 import { NotificationsService } from '../notifications/notifications.module';
@@ -50,6 +51,7 @@ export class AdminService {
     private readonly notifications: NotificationsService,
     private readonly disclosure: DisclosureService,
     private readonly integrations: IntegrationsService,
+    private readonly matching: CoreMatchingService,
   ) {}
 
   async getOverview() {
@@ -442,6 +444,10 @@ export class AdminService {
       category: 'INVENTORY_MODERATION',
       actionUrl: `/inventory/${inventoryId}`,
     });
+
+    if (nextStatus === CoreInventoryStatus.OPEN_FOR_MATCHING) {
+      await this.matching.autoMatchForInventory(inventoryId).catch(() => null);
+    }
 
     return { ...updated, askingPrice: Number(updated.askingPrice) };
   }
@@ -883,7 +889,7 @@ export class AdminController {
 }
 
 @Module({
-  imports: [DisclosureModule, IntegrationsModule],
+  imports: [DisclosureModule, IntegrationsModule, CoreMatchingModule],
   controllers: [AdminController],
   providers: [AdminService],
   exports: [AdminService],

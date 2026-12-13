@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, Check, GitCompare, MessageSquare, RefreshCw, X } from 'lucide-react';
+import { Building2, Check, CheckCircle2, Clock, GitCompare, MessageSquare, RefreshCw, X } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -70,6 +70,27 @@ export default function BusinessMatchesPage() {
     },
     onError: (err) => {
       setErrorMessage(err instanceof Error ? err.message : 'Unable to close match and re-match');
+    },
+  });
+
+  const interestedMutation = useMutation({
+    mutationFn: async (matchId: string) =>
+      (await businessApi.core.collaborations.markInterested(matchId)).data,
+    onSuccess: (res) => {
+      setErrorMessage(null);
+      setStatusMessage(
+        res.bothInterested
+          ? 'Both agents confirmed interest! Deal locked and mandate/requirement closed from further matching.'
+          : 'Interest recorded! Partner has 2 business days to confirm Interested, or the system will automatically move this match to another agent.',
+      );
+      void queryClient.invalidateQueries({ queryKey: ['core-collaborations-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-messaging-conversations'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-agent-dashboard'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-inventory-mine'] });
+      void queryClient.invalidateQueries({ queryKey: ['core-requirements-mine'] });
+    },
+    onError: (err) => {
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to confirm interest');
     },
   });
 
@@ -144,10 +165,16 @@ export default function BusinessMatchesPage() {
           {matchRows.map((m) => {
             const collabRecord = m.collaboration ? collabByMatchId.get(m.id) : undefined;
             const conversationId = collabRecord?.conversations?.[0]?.id ?? null;
+            const isDealConfirmed =
+              Boolean(m.interestState?.dealConfirmedAt) || m.collaboration?.status === 'CLOSED';
             const isClosed =
+              isDealConfirmed ||
               m.status === 'DECLINED' ||
               m.status === 'EXPIRED' ||
               m.collaboration?.status === 'CANCELLED';
+            const myInterestedAt = m.interestState?.myInterestedAt ?? null;
+            const partnerInterestedAt = m.interestState?.partnerInterestedAt ?? null;
+            const interestExpiresAt = m.interestState?.interestExpiresAt ?? null;
             const isMyInventory = collabRecord
               ? collabRecord.inventoryAgentUserId === user?.id
               : m.requestedByUserId === user?.id;
@@ -162,13 +189,33 @@ export default function BusinessMatchesPage() {
                       </div>
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <Badge tone={isClosed ? 'neutral' : 'success'}>
-                            {isClosed ? 'Closed · Not a Fit' : 'System Matched'}
+                          <Badge tone={isDealConfirmed ? 'success' : isClosed ? 'neutral' : 'success'}>
+                            {isDealConfirmed
+                              ? 'Deal Confirmed by Both'
+                              : m.status === 'EXPIRED'
+                                ? 'Expired · Moved to Next Match'
+                                : isClosed
+                                  ? 'Closed · Not a Fit'
+                                  : 'System Matched'}
                           </Badge>
                           <Badge tone="neutral">Score {m.matchScore}%</Badge>
                           <Badge tone="neutral">
                             {isMyInventory ? 'Your Sell Mandate' : 'Your Buyer Brief'}
                           </Badge>
+                          {!isClosed && partnerInterestedAt && !myInterestedAt ? (
+                            <Badge tone="warning">
+                              <Clock className="mr-1 h-3 w-3" />
+                              Partner Interested · Respond by{' '}
+                              {interestExpiresAt ? new Date(interestExpiresAt).toLocaleDateString() : '2 business days'}
+                            </Badge>
+                          ) : null}
+                          {!isClosed && myInterestedAt && !partnerInterestedAt ? (
+                            <Badge tone="warning">
+                              <Clock className="mr-1 h-3 w-3" />
+                              You Marked Interested · Partner due by{' '}
+                              {interestExpiresAt ? new Date(interestExpiresAt).toLocaleDateString() : '2 business days'}
+                            </Badge>
+                          ) : null}
                         </div>
                         <h2 className="text-sm font-bold text-[#181818]">
                           {isMyInventory ? m.inventory.title : m.requirement.title}
@@ -200,17 +247,28 @@ export default function BusinessMatchesPage() {
                         </>
                       ) : null}
 
+                      {!isClosed && !myInterestedAt && m.status === 'STAGE2_ACCEPTED' ? (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          disabled={interestedMutation.isPending}
+                          onClick={() => interestedMutation.mutate(m.id)}
+                        >
+                          <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" /> Interested — Confirm Deal
+                        </Button>
+                      ) : null}
+
                       {conversationId ? (
                         <Link
                           href={`/workspace/messages?conversationId=${conversationId}`}
-                          className={buttonVariants({ size: 'sm', variant: 'primary' })}
+                          className={buttonVariants({ size: 'sm', variant: !isClosed && !myInterestedAt ? 'outline' : 'primary' })}
                         >
                           <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Open Messages
                         </Link>
                       ) : (
                         <Link
                           href="/workspace/messages"
-                          className={buttonVariants({ size: 'sm', variant: 'primary' })}
+                          className={buttonVariants({ size: 'sm', variant: !isClosed && !myInterestedAt ? 'outline' : 'primary' })}
                         >
                           <MessageSquare className="mr-1.5 h-3.5 w-3.5" /> Messages
                         </Link>

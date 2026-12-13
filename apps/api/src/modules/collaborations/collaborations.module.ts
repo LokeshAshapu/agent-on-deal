@@ -8,6 +8,8 @@ import {
   Injectable,
   Module,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
   Param,
   ParseUUIDPipe,
   Post,
@@ -17,6 +19,7 @@ import {
   CoreCollaborationStatus,
   CoreInventoryStatus,
   CoreMatchStatus,
+  CoreRequirementStatus,
   DisclosureAuditEventType,
   DisclosureStage,
 } from '@prisma/client';
@@ -31,8 +34,40 @@ import { DisclosureModule, DisclosureService } from '../disclosure/disclosure.mo
 import { NotificationsService } from '../notifications/notifications.module';
 import { RealtimeGateway } from '../realtime/realtime.module';
 
+interface CollaborationInterestState {
+  invInterestedAt?: string | null;
+  reqInterestedAt?: string | null;
+  interestExpiresAt?: string | null;
+  dealConfirmedAt?: string | null;
+}
+
+function addBusinessDays(start: Date, businessDays: number): Date {
+  const result = new Date(start.getTime());
+  let added = 0;
+  while (added < businessDays) {
+    result.setDate(result.getDate() + 1);
+    const day = result.getDay();
+    if (day !== 0 && day !== 6) {
+      added += 1;
+    }
+  }
+  return result;
+}
+
+function parseInterestState(raw?: string | null): CollaborationInterestState {
+  if (!raw || !raw.startsWith('{')) return {};
+  try {
+    const parsed = JSON.parse(raw) as CollaborationInterestState;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 @Injectable()
-export class CollaborationsService {
+export class CollaborationsService implements OnModuleInit, OnModuleDestroy {
+  private expiryTimer: NodeJS.Timeout | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly agents: AgentsService,
@@ -43,8 +78,119 @@ export class CollaborationsService {
     private readonly realtime: RealtimeGateway,
   ) {}
 
+  onModuleInit() {
+    this.expiryTimer = setInterval(() => {
+      void this.processExpiredInterestMatches().catch(() => null);
+    }, 15 * 60 * 1000);
+    if (typeof this.expiryTimer.unref === 'function') {
+      this.expiryTimer.unref();
+    }
+  }
+
+  onModuleDestroy() {
+    if (this.expiryTimer) {
+      clearInterval(this.expiryTimer);
+      this.expiryTimer = null;
+    }
+  }
+
+  async processExpiredInterestMatches() {
+    const now = new Date();
+    const activeCollabs = await this.prisma.coreCollaboration.findMany({
+      where: {
+        status: CoreCollaborationStatus.ACTIVE,
+        match: { status: CoreMatchStatus.STAGE2_ACCEPTED },
+      },
+      include: {
+        match: {
+          include: {
+            inventory: { select: { id: true, approxAreaLabel: true } },
+            inventoryAgent: { select: { id: true, fullName: true, email: true } },
+            requirementAgent: { select: { id: true, fullName: true, email: true } },
+          },
+        },
+        conversations: { select: { id: true }, take: 1 },
+      },
+      take: 50,
+    });
+
+    for (const collab of activeCollabs) {
+      const state = parseInterestState(collab.stage3LockedReason);
+      const hasInv = Boolean(state.invInterestedAt);
+      const hasReq = Boolean(state.reqInterestedAt);
+      if (hasInv === hasReq || !state.interestExpiresAt) continue;
+
+      const deadline = new Date(state.interestExpiresAt);
+      if (Number.isNaN(deadline.getTime()) || deadline > now) continue;
+
+      const actorForMsg = hasInv ? collab.inventoryAgentUserId : collab.requirementAgentUserId;
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.coreMatch.update({
+          where: { id: collab.matchId },
+          data: {
+            status: CoreMatchStatus.EXPIRED,
+            expiredAt: now,
+            responseNote: 'Partner did not confirm interest within 2 business days — moved to next match',
+          },
+        });
+        await tx.coreCollaboration.update({
+          where: { id: collab.id },
+          data: {
+            status: CoreCollaborationStatus.CANCELLED,
+          },
+        });
+        const convId = collab.conversations[0]?.id;
+        if (convId) {
+          await tx.coreMessage.create({
+            data: {
+              conversationId: convId,
+              senderUserId: actorForMsg,
+              body: '[Auto-Expired · 2 Business Days Elapsed] Partner did not confirm interest within 2 business days. This match has been closed and both agents are automatically being paired with the next compatible match.',
+            },
+          });
+        }
+      });
+
+      await Promise.all([
+        this.notifications.notifyUser({
+          userId: collab.inventoryAgentUserId,
+          title: 'Match Moved to Next Agent (2 Business Days Elapsed)',
+          body: 'Interest was not confirmed by both partners within 2 business days. The system is matching you with another agent.',
+          category: 'CORE_AUTO_REMATCH',
+          actionUrl: '/matches',
+        }),
+        this.notifications.notifyUser({
+          userId: collab.requirementAgentUserId,
+          title: 'Match Moved to Next Agent (2 Business Days Elapsed)',
+          body: 'Interest was not confirmed by both partners within 2 business days. The system is matching you with another agent.',
+          category: 'CORE_AUTO_REMATCH',
+          actionUrl: '/matches',
+        }),
+        this.notifications.sendMatchEmail({
+          userId: collab.inventoryAgentUserId,
+          toEmail: collab.match.inventoryAgent.email,
+          subject: 'Agent On Deal: Match Automatically Moved to Next Agent',
+          text: `Hi ${collab.match.inventoryAgent.fullName},\n\nYour matched deal in ${collab.match.inventory.approxAreaLabel} did not receive mutual confirmation within 2 business days. Our system has automatically closed it and is matching you with the next available partner.`,
+        }),
+        this.notifications.sendMatchEmail({
+          userId: collab.requirementAgentUserId,
+          toEmail: collab.match.requirementAgent.email,
+          subject: 'Agent On Deal: Match Automatically Moved to Next Agent',
+          text: `Hi ${collab.match.requirementAgent.fullName},\n\nYour matched deal in ${collab.match.inventory.approxAreaLabel} did not receive mutual confirmation within 2 business days. Our system has automatically closed it and is matching you with the next available partner.`,
+        }),
+      ]);
+
+      await Promise.all([
+        this.matching.autoMatchForInventory(collab.match.inventoryId).catch(() => null),
+        this.matching.autoMatchForRequirement(collab.match.requirementId).catch(() => null),
+      ]);
+    }
+  }
+
   async listMine(userId: string) {
     await this.agents.ensureAgentProfile(userId);
+    await this.processExpiredInterestMatches().catch(() => null);
     const now = new Date();
     await this.prisma.coreMatch.updateMany({
       where: {
@@ -148,6 +294,16 @@ export class CollaborationsService {
             m.status === CoreMatchStatus.REQUESTED && m.requestedByUserId !== userId,
           canCancelRequest:
             m.status === CoreMatchStatus.REQUESTED && m.requestedByUserId === userId,
+          interestState: (() => {
+            const state = parseInterestState(m.collaboration?.stage3LockedReason);
+            const isInvAgent = m.inventoryAgentUserId === userId;
+            return {
+              myInterestedAt: isInvAgent ? state.invInterestedAt ?? null : state.reqInterestedAt ?? null,
+              partnerInterestedAt: isInvAgent ? state.reqInterestedAt ?? null : state.invInterestedAt ?? null,
+              interestExpiresAt: state.interestExpiresAt ?? null,
+              dealConfirmedAt: state.dealConfirmedAt ?? null,
+            };
+          })(),
           collaboration: m.collaboration,
           inventory:
             m.inventoryAgentUserId === userId
@@ -560,6 +716,173 @@ export class CollaborationsService {
       newRequirementMatchCreated: Boolean(reqRematch),
     };
   }
+
+  async markInterested(userId: string, matchId: string) {
+    const match = await this.prisma.coreMatch.findUnique({
+      where: { id: matchId },
+      include: {
+        inventory: { select: { id: true, approxAreaLabel: true } },
+        inventoryAgent: { select: { id: true, fullName: true, email: true } },
+        requirementAgent: { select: { id: true, fullName: true, email: true } },
+      },
+    });
+    if (!match) {
+      throw new NotFoundException('Match not found');
+    }
+    if (userId !== match.inventoryAgentUserId && userId !== match.requirementAgentUserId) {
+      throw new ForbiddenException('You are not a participant in this match.');
+    }
+    if (match.status !== CoreMatchStatus.STAGE2_ACCEPTED) {
+      throw new ConflictException('Match must be active to confirm interest.');
+    }
+
+    const collab = await this.prisma.coreCollaboration.findUnique({
+      where: { matchId: match.id },
+      include: { conversations: { select: { id: true }, take: 1 } },
+    });
+    if (!collab || collab.status !== CoreCollaborationStatus.ACTIVE) {
+      throw new ConflictException('Collaboration is no longer active.');
+    }
+
+    const now = new Date();
+    const state = parseInterestState(collab.stage3LockedReason);
+    const isInvAgent = userId === match.inventoryAgentUserId;
+
+    if (isInvAgent && !state.invInterestedAt) {
+      state.invInterestedAt = now.toISOString();
+    } else if (!isInvAgent && !state.reqInterestedAt) {
+      state.reqInterestedAt = now.toISOString();
+    }
+
+    const bothInterested = Boolean(state.invInterestedAt && state.reqInterestedAt);
+    const counterpartUserId = isInvAgent ? match.requirementAgentUserId : match.inventoryAgentUserId;
+    const counterpartAgent = isInvAgent ? match.requirementAgent : match.inventoryAgent;
+    const actorAgent = isInvAgent ? match.inventoryAgent : match.requirementAgent;
+    const convId = collab.conversations[0]?.id ?? null;
+
+    if (bothInterested) {
+      state.dealConfirmedAt = now.toISOString();
+      state.interestExpiresAt = null;
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.coreCollaboration.update({
+          where: { id: collab.id },
+          data: {
+            status: CoreCollaborationStatus.CLOSED,
+            stage3LockedReason: JSON.stringify(state),
+          },
+        });
+        await tx.propertyInventory.update({
+          where: { id: match.inventoryId },
+          data: {
+            status: CoreInventoryStatus.SOLD,
+            isAvailableForMatching: false,
+            statusChangedAt: now,
+          },
+        });
+        await tx.coreRequirement.update({
+          where: { id: match.requirementId },
+          data: {
+            status: CoreRequirementStatus.FULFILLED,
+          },
+        });
+        if (convId) {
+          await tx.coreMessage.create({
+            data: {
+              conversationId: convId,
+              senderUserId: userId,
+              body: '[Deal Confirmed by Both Agents] Both agents confirmed interest! This deal is now locked and both the sell mandate and buyer requirement have been closed from further matching.',
+            },
+          });
+        }
+      });
+
+      await Promise.all([
+        this.notifications.notifyUser({
+          userId: match.inventoryAgentUserId,
+          title: 'Deal Confirmed by Both Agents',
+          body: `You and ${match.requirementAgent.fullName} both confirmed interest in ${match.inventory.approxAreaLabel}. Deal locked!`,
+          category: 'CORE_DEAL_CONFIRMED',
+          actionUrl: '/matches',
+        }),
+        this.notifications.notifyUser({
+          userId: match.requirementAgentUserId,
+          title: 'Deal Confirmed by Both Agents',
+          body: `You and ${match.inventoryAgent.fullName} both confirmed interest in ${match.inventory.approxAreaLabel}. Deal locked!`,
+          category: 'CORE_DEAL_CONFIRMED',
+          actionUrl: '/matches',
+        }),
+        this.notifications.sendMatchEmail({
+          userId: match.inventoryAgentUserId,
+          toEmail: match.inventoryAgent.email,
+          subject: 'Agent On Deal: Mutual Interest Confirmed — Deal Locked!',
+          text: `Hi ${match.inventoryAgent.fullName},\n\nBoth you and ${match.requirementAgent.fullName} confirmed interest in the matched deal (${match.inventory.approxAreaLabel}). Your mandate has been marked as closed.`,
+        }),
+        this.notifications.sendMatchEmail({
+          userId: match.requirementAgentUserId,
+          toEmail: match.requirementAgent.email,
+          subject: 'Agent On Deal: Mutual Interest Confirmed — Deal Locked!',
+          text: `Hi ${match.requirementAgent.fullName},\n\nBoth you and ${match.inventoryAgent.fullName} confirmed interest in the matched deal (${match.inventory.approxAreaLabel}). Your buyer requirement has been marked as fulfilled.`,
+        }),
+      ]);
+    } else {
+      const deadline = state.interestExpiresAt
+        ? new Date(state.interestExpiresAt)
+        : addBusinessDays(now, 2);
+      state.interestExpiresAt = deadline.toISOString();
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.coreCollaboration.update({
+          where: { id: collab.id },
+          data: {
+            stage3LockedReason: JSON.stringify(state),
+          },
+        });
+        await tx.coreMatch.update({
+          where: { id: match.id },
+          data: { expiresAt: deadline },
+        });
+        if (convId) {
+          await tx.coreMessage.create({
+            data: {
+              conversationId: convId,
+              senderUserId: userId,
+              body: `[Interest Confirmed] ${actorAgent.fullName} marked Interested in this deal! Partner must confirm Interested within 2 business days (by ${deadline.toLocaleString()}), otherwise the system will automatically move both agents to the next match.`,
+            },
+          });
+        }
+      });
+
+      await Promise.all([
+        this.notifications.notifyUser({
+          userId: counterpartUserId,
+          title: 'Partner Marked Interested — 2 Business Days to Respond',
+          body: `${actorAgent.fullName} confirmed interest in your match (${match.inventory.approxAreaLabel}). Confirm within 2 business days or the match moves to another agent.`,
+          category: 'CORE_INTEREST_PENDING',
+          actionUrl: '/matches',
+        }),
+        this.notifications.sendMatchEmail({
+          userId: counterpartUserId,
+          toEmail: counterpartAgent.email,
+          subject: 'Agent On Deal: Partner Interested — Confirm Within 2 Business Days',
+          text: `Hi ${counterpartAgent.fullName},\n\n${actorAgent.fullName} confirmed interest in your matched deal (${match.inventory.approxAreaLabel}).\n\nPlease log in to Agent On Deal and click "Interested — Confirm Deal" within 2 business days (by ${deadline.toLocaleString()}), otherwise the deal will automatically move to another agent.`,
+        }),
+      ]);
+    }
+
+    try {
+      this.realtime.emitToUser(userId, 'core:match:updated', { matchId: match.id });
+      this.realtime.emitToUser(counterpartUserId, 'core:match:updated', { matchId: match.id });
+    } catch {
+      // Best-effort realtime notification
+    }
+
+    return {
+      matchId: match.id,
+      bothInterested,
+      interestState: state,
+    };
+  }
 }
 
 @ApiTags('core-collaborations')
@@ -600,6 +923,14 @@ export class CollaborationsController {
     @Body() body: { reason?: string },
   ) {
     return this.collaborations.notAFitAndRematch(user.userId, matchId, body?.reason);
+  }
+
+  @Post('matches/:matchId/interested')
+  markInterested(
+    @CurrentUser() user: AuthenticatedRequestUser,
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+  ) {
+    return this.collaborations.markInterested(user.userId, matchId);
   }
 }
 
