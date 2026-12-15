@@ -4,8 +4,6 @@ import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  Calculator,
-  Compass,
   Heart,
   LogOut,
   Menu,
@@ -19,8 +17,8 @@ import { apiClient, useMarketplaceStore } from '@/lib/store';
 
 const NAV_LINKS = [
   { id: 'overview', href: '/', label: 'Overview' },
-  { id: 'tracks', href: '/#tracks', label: 'Onboarding Tracks' },
-  { id: 'workflow', href: '/#workflow', label: 'Deal Workflow' },
+  { id: 'workflow', href: '/#workflow', label: 'How Matching Works' },
+  { id: 'privacy', href: '/#privacy', label: 'Privacy & Rules' },
 ] as const;
 
 type NavSectionId = (typeof NAV_LINKS)[number]['id'];
@@ -42,7 +40,7 @@ export function MarketplaceHeader() {
 
     const syncFromHash = () => {
       const hash = window.location.hash.replace('#', '');
-      if (hash === 'tracks' || hash === 'workflow') {
+      if (hash === 'privacy' || hash === 'workflow') {
         setActiveSection(hash);
       } else if (window.scrollY < 160) {
         setActiveSection('overview');
@@ -50,11 +48,11 @@ export function MarketplaceHeader() {
     };
 
     const syncFromScroll = () => {
-      const tracksEl = document.getElementById('tracks');
+      const privacyEl = document.getElementById('privacy');
       const workflowEl = document.getElementById('workflow');
       const threshold = 180;
-      if (tracksEl && tracksEl.getBoundingClientRect().top <= threshold) {
-        setActiveSection('tracks');
+      if (privacyEl && privacyEl.getBoundingClientRect().top <= threshold) {
+        setActiveSection('privacy');
       } else if (workflowEl && workflowEl.getBoundingClientRect().top <= threshold) {
         setActiveSection('workflow');
       } else {
@@ -266,29 +264,30 @@ export function MarketplaceFooter() {
       <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-4 py-14 md:grid-cols-6 sm:px-6 lg:px-8">
         <div className="col-span-2 space-y-3">
           <BrandLogo variant="dark" compact />
-          <p className="text-xs font-semibold text-white">Verified collaboration. Protected mandates.</p>
+          <p className="text-xs font-semibold text-white">Private mandates. Automatic internal matching.</p>
           <p className="text-xs leading-relaxed text-[#A3A3A3] max-w-xs">
-            AGENT ON DEAL unites RERA-registered consultants and brokerages in one B2B matching and progressive
-            disclosure workspace.
+            AGENT ON DEAL connects verified independent agents through private internal matching and interest-gated
+            2-agent communication.
           </p>
         </div>
 
         <div className="space-y-2.5">
-          <h4 className="text-xs font-semibold text-white">Onboarding</h4>
+          <h4 className="text-xs font-semibold text-white">Platform</h4>
           <ul className="space-y-2 text-xs text-[#A3A3A3]">
-            <li><Link href="/#tracks" className="hover:text-white transition-colors">Onboarding Tracks</Link></li>
+            <li><Link href="/#workflow" className="hover:text-white transition-colors">How Matching Works</Link></li>
+            <li><Link href="/#privacy" className="hover:text-white transition-colors">Privacy &amp; Rules</Link></li>
             <li><Link href="/auth/register" className="hover:text-white transition-colors">Register as an Agent</Link></li>
             <li><Link href="/auth/login" className="hover:text-white transition-colors">Agent Sign In</Link></li>
-            <li><Link href="/#workflow" className="hover:text-white transition-colors">Deal Workflow</Link></li>
           </ul>
         </div>
 
         <div className="space-y-2.5">
-          <h4 className="text-xs font-semibold text-white">Resources</h4>
+          <h4 className="text-xs font-semibold text-white">Agent Tools</h4>
           <ul className="space-y-2 text-xs text-[#A3A3A3]">
-            <li><Link href="/tools" className="hover:text-white transition-colors inline-flex items-center gap-1"><Calculator className="h-3 w-3" /> Calculators</Link></li>
-            <li><Link href="/insights" className="hover:text-white transition-colors inline-flex items-center gap-1"><Compass className="h-3 w-3" /> Insights</Link></li>
-            <li><Link href="/auth/login" className="hover:text-white transition-colors">Partner Directory (Sign In)</Link></li>
+            <li><a href={`${businessUrl}/inventory`} className="hover:text-white transition-colors">Sell Inventory</a></li>
+            <li><a href={`${businessUrl}/requirements`} className="hover:text-white transition-colors">Buyer Requirements</a></li>
+            <li><a href={`${businessUrl}/matches`} className="hover:text-white transition-colors">System Matches</a></li>
+            <li><a href={`${businessUrl}/messages`} className="hover:text-white transition-colors">Messages</a></li>
           </ul>
         </div>
 
